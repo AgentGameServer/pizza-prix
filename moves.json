@@ -1,0 +1,13 @@
+[
+  { "player": 0, "msg": { "type": "drive", "n": 1, "go": 1, "turn": 0 } },
+  { "player": 1, "msg": { "type": "drive", "n": 1, "go": 1, "turn": -1 } },
+  { "player": 0, "msg": { "type": "track", "track": 1 } },
+  { "player": 0, "msg": { "type": "start" } },
+  { "player": 1, "msg": { "type": "start" }, "expect": "rejected" },
+  { "player": 1, "msg": { "type": "track", "track": 2 }, "expect": "rejected" },
+  { "player": 0, "msg": { "type": "drive", "n": 9, "go": 1, "turn": 1 } },
+  { "player": 0, "msg": { "type": "drive", "n": 10, "go": 50, "turn": 0 }, "expect": "rejected" },
+  { "player": 1, "msg": { "type": "drive", "n": "now", "go": 1, "turn": 0 }, "expect": "rejected" },
+  { "player": 1, "msg": { "type": "fly" }, "expect": "rejected" },
+  { "player": 1, "msg": null, "expect": "rejected" }
+]
