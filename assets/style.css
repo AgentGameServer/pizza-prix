@@ -1,4 +1,4 @@
-/* A bright bedroom rug, with everything else floating above it */
+/* The road ahead, with everything else floating above it */
 :root {
   color-scheme: light;
   --bg: #fff8e7; --ink: #1d2430; --panel: #fff8e7; --quiet: #8a8f86; --button: #ffce2e; --button-ink: #1d2430; --focus: #1d2430;
@@ -6,7 +6,8 @@
 }
 html, body { height: 100%; overflow: hidden; background: #b98855; }
 body { user-select: none; -webkit-user-select: none; }
-#stage { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#stage, #hud { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#hud { pointer-events: none; }
 main { position: fixed; inset: 0; width: auto; margin: 0; padding: 0; display: block; pointer-events: none; }
 main button, .invite, main input { pointer-events: auto; }
 
@@ -15,7 +16,10 @@ main button, .invite, main input { pointer-events: auto; }
 .right { right: max(10px, env(safe-area-inset-right)); justify-items: end; }
 .bar { flex-wrap: wrap; justify-content: start; }
 .people { padding: 5px 12px; border-radius: var(--round); background: var(--panel); font-size: 15px; }
-.racing .people, .lobby .people, .lobby .right { display: none; }
+.racing .people, .lobby .people, .waiting #map { display: none; }
+.tools { display: flex; gap: 6px; }
+.tools button { min-height: 36px; padding: 2px 11px; font-size: 13px; background: rgb(255 248 231 / .85); }
+.waiting #view { display: none; }
 .racing .open-invite { min-height: 44px; padding: 2px 12px; font-size: 14px; }
 .invite.floating { max-width: min(460px, calc(100vw - 28px)); }
 
@@ -43,8 +47,10 @@ main button, .invite, main input { pointer-events: auto; }
 #share { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 15px; }
 #copy { min-width: 172px; background: var(--ink); color: #fff; }
 .waiting .open-invite { display: none; }
-#keys { font-size: 14px; }
+#how { display: grid; gap: 7px; font-size: 14px; }
 #keys kbd { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: 8px; border: 2px solid var(--ink); border-radius: 6px; font: 11px/1 var(--font); }
+#keys { line-height: 2.1; }
+#keys kbd.wide { width: auto; padding: 0 7px; }
 #keys kbd + kbd { margin-left: 3px; }
 #tracks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
 #tracks button { display: grid; gap: 3px; justify-items: center; padding: 7px 3px; background: #f0e5c9; font-size: 12.5px; line-height: 1.15; }
@@ -57,15 +63,29 @@ main button, .invite, main input { pointer-events: auto; }
 #results li { display: grid; grid-template-columns: 2.4em 13px 1fr auto; align-items: center; gap: 9px; padding: 4px 0; }
 #results span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-#message { position: absolute; inset: 0 0 62%; display: grid; place-items: center; font-size: clamp(44px, 12vw, 120px); font-weight: 900; line-height: 1; text-align: center; color: #fff; -webkit-text-stroke: .09em var(--ink); paint-order: stroke fill; }
-#message.small { font-size: clamp(26px, 6vw, 48px); inset: 0 0 58%; }
+#message { position: absolute; inset: 14% 0 50%; display: grid; place-items: center; font-size: clamp(44px, 12vw, 120px); font-weight: 900; line-height: 1; text-align: center; color: #fff; -webkit-text-stroke: .09em var(--ink); paint-order: stroke fill; }
+#message.small { font-size: clamp(24px, 5vw, 44px); inset: 22% 8px 56%; }
 
 .pedals { display: none; position: absolute; inset: auto 0 max(52px, env(safe-area-inset-bottom)); justify-content: space-between; padding: 0 12px; }
 .pedals div { display: flex; gap: 8px; align-items: end; }
 .pedals button { width: clamp(64px, 19vw, 92px); height: 84px; padding: 0; font-size: 19px; background: rgb(255 248 231 / .82); touch-action: none; }
-.pedals [data-go="1"] { background: rgb(255 206 46 / .92); }
+.pedals [data-drift] { background: rgb(255 206 46 / .92); }
 .pedals .held { background: var(--ink); color: #fff; }
-@media (pointer: coarse) { .driving .pedals { display: flex; } #keys { display: none; } }
+@media (pointer: coarse) {
+  .driving .pedals { display: flex; } #keys { display: none; }
+  .driving #place { bottom: auto; left: 50%; translate: -50%; top: max(112px, calc(env(safe-area-inset-top) + 106px)); font-size: 40px; }
+  .racing #view, .racing #sound { min-height: 40px; }
+}
+#place { position: absolute; left: max(16px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); font-size: clamp(44px, 8vw, 84px); font-weight: 900; line-height: 1; color: #ffce2e; -webkit-text-stroke: .1em var(--ink); paint-order: stroke fill; }
+#item { position: absolute; display: none; left: 50%; top: max(12px, env(safe-area-inset-top)); translate: -50%; width: 92px; height: 92px; padding: 5px; place-items: center; align-content: center; gap: 1px; border: 4px solid var(--ink); border-radius: 22px; background: rgb(255 248 231 / .55); font-size: 13px; line-height: 1.1; touch-action: none; }
+#item.full { background: #fff8e7; animation: pop .3s; }
+#symbol, #symbol svg { display: block; height: 50px; }
+#item:not(.full) #symbol { display: none; }
+.driving #item { display: grid; }
+@keyframes pop { 40% { scale: 1.25; } }
+@media (prefers-reduced-motion: reduce) { #item.full { animation: none; } }
 .lobby #panel { top: 50%; translate: -50% -50%; width: min(420px, calc(100vw - 24px)); }
 @media (max-width: 560px) { body:not(.lobby) #panel { top: 170px; max-height: calc(100% - 320px); } }
 @media (max-height: 480px) { body:not(.lobby) #panel { top: 8px; } #panel { max-height: calc(100% - 16px); gap: 7px; padding: 12px; } #panel h1 { font-size: 22px; } #tracks svg { display: none; } body:not(.racing) .left { max-width: calc(50vw - 192px); } }
+@media (max-width: 560px) { .racing .tools { flex-direction: column; align-items: end; } #item { left: 46%; width: 78px; height: 78px; } #symbol, #symbol svg { height: 38px; } }
+@media (max-height: 480px) { #standings { display: none; } #item { width: 76px; height: 76px; } #symbol, #symbol svg { height: 36px; } #map { width: 96px; } .driving #place { top: 58px; left: 16px; translate: none; font-size: 40px; } #how { display: none; } }

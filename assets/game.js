@@ -2,29 +2,39 @@
 // Your car must answer at once, but the server decides where everyone is. So this screen drives ahead: it moves all the
 // cars with the same code as the server, and when the server's news arrives, it starts from that and drives the last
 // moments again. Small differences are blended away.
-const stage = el("stage"), pen = stage.getContext("2d"), map = el("map"), mapPen = map.getContext("2d");
+const stage = el("stage"), hud = el("hud"), pen = hud.getContext("2d"), map = el("map"), mapPen = map.getContext("2d");
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, touch = matchMedia("(pointer: coarse)");
-const PLACES = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th"];
+const PLACES = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th", "13th"];
+const ITEMS = {
+  battery: ["Battery", '<rect x="9" y="4" width="6" height="4" rx="1" fill="#1d2430"/><rect x="5" y="7" width="14" height="22" rx="3" fill="#35b56a" stroke="#1d2430" stroke-width="2"/><path d="M13 10l-5 9h4l-1 7 5-9h-4z" fill="#fff3a0"/>'],
+  marble: ["Marble", '<circle cx="12" cy="17" r="10" fill="#2fc2ff" stroke="#1d2430" stroke-width="2"/><path d="M5 20c5 3 6-8 14-6" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>'],
+  jam: ["Jam", '<rect x="4" y="9" width="16" height="20" rx="4" fill="#d81c4a" stroke="#1d2430" stroke-width="2"/><rect x="3" y="4" width="18" height="6" rx="2" fill="#fff6e6" stroke="#1d2430" stroke-width="2"/><rect x="7" y="15" width="10" height="8" rx="1" fill="#fff6e6"/>'],
+  bubble: ["Bubble", '<circle cx="12" cy="17" r="10.500" fill="#bff3ff" stroke="#1d2430" stroke-width="2"/><path d="M6 15a7 7 0 0 1 6-5" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>'],
+};
 const clock = (ms) => `${Math.floor(ms / 60_000)}:${(ms / 1000 % 60).toFixed(2).padStart(5, "0")}`;
 
 let view = null, me = null, players = [];
 let cars = {};        // Where the cars are on this screen, by ID
+let things = [];      // Marbles and jam
 let steps = 0;        // Steps driven on this screen. Three make a tick, as on the server
-let spare = 0, last = 0, shownGo = 0;
-let sent = { n: -100, go: 0, turn: 0 };
+let spare = 0, last = 0, shownGo = 0, inside = true, flight = 0, backwards = 0;
+let sent = { n: -100, go: 0, turn: 0, drift: 0 };
 const pressed = new Map(), wheel = []; // What is held down, and what the controls were in each recent tick
-const camera = { x: RUG.w / 2, y: RUG.h / 2, set: false };
-let marks = [], fluff = [], backwards = 0;
+const cam = { x: 0, y: 0, z: 0, a: 0, pitch: 0, lean: 0, wide: 1.1, set: false };
+const looks = new Map();               // How each car leans and rolls, only for the eye
+let dust = [], shake = 0, told = null, toldAt = 0;
 
 const mine = () => view && me && cars[me];
 const driving = (car) => view.phase === "race" && car.ms === null;
+const engine = View3D(stage), world = engine && World(engine);
 
 // --- Driving ahead ---
 function sample(n) {
-  const held = [...pressed.values()], sum = (key) => Math.sign(held.reduce((total, c) => total + (c[key] || 0), 0));
-  const now = { n, go: sum("go"), turn: sum("turn") };
+  const held = [...pressed.values()], sum = (key) => Math.sign(held.reduce((total, c) => total + (c[key] || 0), 0)), brake = held.some((c) => c.go < 0);
+  // With thumbs, the car goes by itself, so there is one button less to hold.
+  const now = { n, go: brake ? -1 : touch.matches ? 1 : sum("go"), turn: sum("turn"), drift: held.some((c) => c.drift) ? 1 : 0 };
   wheel[n % 64] = now;
-  if (now.go === sent.go && now.turn === sent.turn && n - sent.n < 10) return;
+  if (now.go === sent.go && now.turn === sent.turn && now.drift === sent.drift && n - sent.n < 10) return;
   sent = now;
   Room.send({ type: "move", id: n, msg: { type: "drive", ...now } });
 }
@@ -33,9 +43,9 @@ function advance() {
   const track = TRACKS[view.track], n = Math.floor(steps / STEPS), all = Object.values(cars);
   for (const id in cars) {
     const car = cars[id], hands = id === me && driving(car) && wheel[n % 64]?.n === n ? wheel[n % 64] : car;
-    car.was = [car.x, car.y, car.a];
-    if (view.phase === "count") step(car, 0, 0, track);
-    else step(car, hands.go, hands.turn, track);
+    car.was = [car.x, car.y, car.a, car.z];
+    if (view.phase === "count") step(car, 0, 0, 0, track);
+    else step(car, hands.go, hands.turn, hands.drift, track);
   }
   bump(all);
   steps += 1;
@@ -44,11 +54,15 @@ function advance() {
 const turnTo = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 function news(m) {
-  const before = cars, fresh = !view || view.round !== m.view.round;
-  if (fresh || me !== m.me) { marks = []; fluff = []; camera.set = false; }
+  const before = cars, old = view, fresh = !view || view.round !== m.view.round;
+  if (fresh || me !== m.me) { dust = []; cam.set = false; looks.clear(); }
   view = m.view; me = m.me; players = m.players;
   cars = {};
   for (const id in view.cars) cars[id] = { ...view.cars[id], id };
+  if (!fresh) notice(old);
+
+  const from = things;
+  things = view.things.map((t) => { if (t.kind === "marble") { roll(t, TRACKS[view.track]); const had = from.find((o) => o.id === t.id); if (had) { t.err = [had.x - t.x, had.y - t.y]; if (Math.hypot(...t.err) > 150) t.err = null; } } return t; });
 
   if (me && view.n !== null) {
     const n = Math.floor(steps / STEPS);
@@ -59,102 +73,166 @@ function news(m) {
     steps = until;
   }
   for (const id in cars) {
-    const car = cars[id], old = before[id];
-    car.err = [0, 0, 0];
-    if (!old || fresh) continue;
-    const err = [old.x + old.err[0] - car.x, old.y + old.err[1] - car.y, turnTo(old.a + old.err[2] - car.a)];
+    const car = cars[id], was = before[id];
+    car.err = [0, 0, 0, 0];
+    if (!was || fresh) continue;
+    const err = [was.x + was.err[0] - car.x, was.y + was.err[1] - car.y, turnTo(was.a + was.err[2] - car.a), was.z + was.err[3] - car.z];
     if (Math.hypot(err[0], err[1]) < 250) car.err = err;
   }
 }
 
-// --- Drawing ---
-function effects(dt) {
-  const keep = calm ? 0 : 1;
-  for (const id in cars) {
-    const car = cars[id], [x, y, a] = car.at, slide = Math.abs(car.vy * Math.cos(a) - car.vx * Math.sin(a)), speed = Math.hypot(car.vx, car.vy);
-    const p = TRACKS[view.track].points[car.k], off = Math.abs((y - p.y) * p.dx - (x - p.x) * p.dy) > HALF;
-    const back = [x - Math.cos(a) * 14, y - Math.sin(a) * 14];
-    const from = before.get(id);
-    if (!off && slide > 75 && from && Math.hypot(from[0] - back[0], from[1] - back[1]) < 60) marks.push([...from, ...back, Math.sin(a) * 11, Math.cos(a) * 11]);
-    before.set(id, back);
-    if (keep && ((off && speed > 60) || car.b) && Math.random() < dt * 30)
-      fluff.push({ x: back[0], y: back[1], vx: (Math.random() - .5) * 70, vy: (Math.random() - .5) * 70, age: 0, fill: car.b ? "#ffd977" : "#8fe0a9" });
-  }
-  if (marks.length > 500) marks.splice(0, marks.length - 500);
-  for (const f of fluff) { f.age += dt; f.x += f.vx * dt; f.y += f.vy * dt; }
-  fluff = fluff.filter((f) => f.age < .6);
-}
-const before = new Map();
+const say = (text) => { told = text; toldAt = performance.now(); };
 
+/** Sounds and words for what changed since the last news. */
+function notice(old) {
+  const car = view.cars[me], was = old.cars[me];
+  if (view.phase === "race" && old.phase === "count") Sound.play("go");
+  else if (view.phase === "count" && Math.ceil(view.clock / 1000) < Math.ceil(old.clock / 1000) && view.clock < 3000) Sound.play("beep");
+  if (!car || !was) return;
+  if (car.item && !was.item) Sound.play("item");
+  if (!car.item && was.item && car.ms === null) Sound.play("use");
+  if (car.spin > was.spin) {
+    Sound.play("spin"); if (!calm) shake = 1;
+    say(car.with === "jam" ? (car.by && car.by !== car.name ? `Stuck in ${car.by}’s jam!` : "Jam!") : `${car.by ?? "Someone"}’s marble got you!`);
+  } else if (was.bubble > 20 && !car.bubble) { Sound.play("pop"); say("Your bubble saved you!"); }
+  if (car.laps > was.laps) { Sound.play(car.ms === null ? "lap" : "finish"); if (car.laps === LAPS - 1) say("Last lap!"); }
+  for (const id in view.cars) if (id !== me && view.cars[id].spin > (old.cars[id]?.spin ?? 99) && view.cars[id].by === car.name) say(`You got ${view.cars[id].name}!`);
+}
+
+// --- Drawing ---
+const puff = (x, y, z, fill, size, up = 30, wide = 60, life = .5) => { if (dust.length < 260) dust.push({ x, y, z, vx: (Math.random() - .5) * wide, vy: (Math.random() - .5) * wide, vz: Math.random() * up, age: 0, life, size, fill }); };
+
+function effects(car, look, dt) {
+  const [x, y, a, z] = car.at, back = (side, far = 20) => [x - Math.cos(a) * far - Math.sin(a) * side, y - Math.sin(a) * far + Math.cos(a) * side, z + 4], speed = Math.hypot(car.vx, car.vy);
+  const p = TRACKS[view.track].points[car.k], off = Math.abs((y - p.y) * p.dx - (x - p.x) * p.dy) > HALF, some = (rate) => Math.random() < dt * rate * (calm ? .3 : 1);
+  if (car.id === me) {
+    const level = car.c > SPARK[1] ? 2 : car.c > SPARK[0] ? 1 : 0;
+    if (level > look.level) Sound.play("charge");
+    if (car.b > look.b + 3) Sound.play("boost");
+    if (look.air > 14 && !car.air) { Sound.play("land"); if (!calm) shake = Math.max(shake, .5); }
+    look.level = level;
+  }
+  look.b = car.b;
+  if (look.air > 10 && !car.air) for (let i = 0; i < 14; i++) puff(...back((i - 7) * 3, 0), "#fff6e6", 2.500, 30, 160);
+  look.air = car.air;
+  if (car.air) return;
+  if (car.d) for (const side of [-13, 13]) if (some(60)) puff(...back(side), car.c > SPARK[1] ? "#ff5fd2" : car.c > SPARK[0] ? "#ffe14a" : "#ffffff", car.c > SPARK[0] ? 2 : 1.500, 60, 90, .35);
+  if (car.b) for (const side of [-4, 4]) if (some(70)) puff(...back(side, 27).map((v, i) => v + (i === 2 ? 5 : 0)), ["#ffe14a", "#ff8a1f", "#ff4b3e"][Math.floor(Math.random() * 3)], 3.500, 16, 30, .3);
+  if (off && speed > 80 && some(45)) puff(...back((Math.random() - .5) * 30), THEMES[view.track].verge, 3, 60, 80);
+  if (car.spin && some(50)) puff(x, y, z + 34, ["#ffe14a", "#ffffff"][Math.floor(Math.random() * 2)], 2.500, 40, 120, .4);
+}
+
+let slow = 0, sharp = 1; // Fewer pixels on a slow computer or phone
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.25, (now - last) / 1000);
   last = now;
   if (!view) return;
-  if (Room.latest.status === "live") {
+  slow += ((dt > .026 ? 1 : dt < .019 ? -.4 : 0) - slow * .01) * (dt < .2 ? 1 : 0);
+  if (slow > 45 && sharp > .5) { sharp *= .8; slow = 0; }
+  const track = TRACKS[view.track], live = Room.latest.status === "live";
+  if (live) {
     spare += dt * 60;
     while (spare >= 1) {
       if (mine() && steps % STEPS === 0) sample(steps / STEPS);
       advance();
+      for (const t of things) if (t.kind === "marble") roll(t, track);
       spare -= 1;
     }
   }
-  const fade = Math.exp(-dt * 9);
+  const fade = Math.exp(-dt * 9), soft = (rate) => 1 - Math.exp(-dt * rate);
   for (const id in cars) {
-    const car = cars[id], [x, y, a] = car.was ?? [car.x, car.y, car.a];
+    const car = cars[id], [x, y, a, z] = car.was ?? [car.x, car.y, car.a, car.z];
     car.err = car.err.map((e) => e * fade);
-    car.at = [x + (car.x - x) * spare + car.err[0], y + (car.y - y) * spare + car.err[1], a + turnTo(car.a - a) * spare + car.err[2]];
+    car.at = [x + (car.x - x) * spare + car.err[0], y + (car.y - y) * spare + car.err[1], a + turnTo(car.a - a) * spare + car.err[2], z + (car.z - z) * spare + car.err[3]];
+    if (!looks.has(id)) looks.set(id, { pitch: 0, lean: 0, spin: 0, slip: 0, b: 0, air: 0, level: 0 });
+    const look = looks.get(id), p = track.points[car.k], q = track.points[(car.k + 1) % track.points.length], speed = car.vx * Math.cos(car.a) + car.vy * Math.sin(car.a);
+    const side = (car.y - p.y) * p.dx - (car.x - p.x) * p.dy, ramp = Math.abs(side) < RAMP.half && !car.air && track.ramps.some((k) => car.k >= k && car.k < k + RAMP.long) ? RAMP.high / RAMP.long / SPACING : 0;
+    const slope = car.air > 3 ? car.vz / 900 : ((q.z - p.z) / SPACING + ramp) * (Math.cos(car.a) * p.dx + Math.sin(car.a) * p.dy);
+    look.pitch += (slope - look.pitch) * soft(12);
+    look.lean += ((car.air ? 0 : car.s * Math.min(1, speed / 400) * -.09) - look.lean) * soft(8);
+    look.slip += (car.d * .3 - look.slip) * soft(9);
+    look.spin += speed * dt / 6.4;
+    effects(car, look, live ? dt : 0);
   }
-  effects(dt);
+  for (const d of dust) { d.age += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.vz -= 90 * dt; }
+  dust = dust.filter((d) => d.age < d.life);
 
-  const ratio = Math.min(devicePixelRatio, 2), w = innerWidth, h = innerHeight;
-  if (stage.width !== Math.round(w * ratio) || stage.height !== Math.round(h * ratio)) { stage.width = Math.round(w * ratio); stage.height = Math.round(h * ratio); }
-  const order = ranked(), follow = mine() || order[0];
-  // The lobby shows the whole rug behind the panel. A race follows a car.
-  const zoom = follow ? Math.sqrt(w * h) / 950 : Math.max(w / RUG.w, h / RUG.h);
-  if (!follow) Object.assign(camera, { x: RUG.w / 2, y: RUG.h / 2, set: false });
-  if (follow) {
-    // Keep the car in view below the panel, when there is room.
-    const panel = el("panel").hidden ? 0 : el("panel").getBoundingClientRect().bottom, floor = h - (touch.matches && h > w ? 150 : 0), low = panel && floor - panel > 60 ? (panel + floor) / 2 - h / 2 : 0;
-    const lead = calm ? 0 : .3, tx = follow.at[0] + follow.vx * lead, ty = follow.at[1] + follow.vy * lead - low / zoom + (h > w && !low ? 60 : 0), part = camera.set ? 1 - Math.exp(-dt * 5) : 1;
-    camera.x += (tx - camera.x) * part; camera.y += (ty - camera.y) * part; camera.set = true;
-  }
-  const see = { x: camera.x - w / 2 / zoom, y: camera.y - h / 2 / zoom, w: w / zoom, h: h / zoom };
-  pen.setTransform(ratio * zoom, 0, 0, ratio * zoom, -see.x * ratio * zoom, -see.y * ratio * zoom);
-  Rug.floor(pen, view.track, see);
-  pen.strokeStyle = "rgb(29 36 48 / .3)"; pen.lineWidth = 6; pen.lineCap = "round"; pen.beginPath();
-  for (const [x, y, x2, y2, sx, sy] of marks) for (const s of [-1, 1]) { pen.moveTo(x - sx * s, y + sy * s); pen.lineTo(x2 - sx * s, y2 + sy * s); }
-  pen.stroke();
-  for (const f of fluff) { pen.globalAlpha = 1 - f.age / .6; Rug.circle(pen, f.x, f.y, 5 + f.age * 16, f.fill); }
-  pen.globalAlpha = 1;
-  for (const car of [...order].reverse()) Rug.car(pen, { ...car, x: car.at[0], y: car.at[1], a: car.at[2] });
-  pen.textAlign = "center"; pen.lineJoin = "round"; pen.font = `700 ${Math.max(13 / zoom, 15)}px ${getComputedStyle(document.body).fontFamily}`;
-  for (const car of order) {
-    if (car.id === me) continue;
-    pen.strokeStyle = "#1d2430"; pen.lineWidth = 5; pen.fillStyle = "#fff";
-    pen.strokeText(car.name, car.at[0], car.at[1] - 32); pen.fillText(car.name, car.at[0], car.at[1] - 32);
-  }
-
-  const wide = Math.round(map.clientWidth * ratio);
-  if (map.width !== wide) { map.width = wide; map.height = Math.round(wide * RUG.h / RUG.w); }
-  Rug.map(mapPen, view.track, order.map((c) => ({ id: c.id, x: c.at[0], y: c.at[1], colour: c.colour })), me, map.width, map.height);
+  const order = ranked(), own = mine(), follow = own || order[0];
+  shake *= Math.exp(-dt * 5);
+  aim(follow, own, track, dt, now, soft);
+  if (world) draw(order, own, now);
   overlay(order, dt);
+  const speed = own ? Math.hypot(own.vx, own.vy) / 500 : 0, running = live && !!own && view.phase !== "results";
+  Sound.drive(running, speed, own && wheel[Math.floor(steps / STEPS) % 64]?.go > 0 ? 1 : 0, own && !own.air && (own.d || own.spin) ? 1 : 0);
+}
+
+const seated = () => inside && mine() && view.phase !== "results" && cars[me].ms === null;
+
+/** Puts the camera in your seat, behind a car, or high above the track. */
+function aim(car, own, track, dt, now, soft) {
+  let to;
+  if (!car) { // The lobby flies along the track
+    flight += dt * (calm ? 2 : 6);
+    const { points } = track, count = points.length, at = (k) => { const i = Math.floor(k), t = k - i, p = points[(i + count) % count], q = points[(i + 1 + count) % count]; return [p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, p.z + (q.z - p.z) * t]; };
+    const p = at(flight), q = at(flight + 9);
+    to = { x: p[0], y: p[1], z: p[2] + 135, a: Math.atan2(q[1] - p[1], q[0] - p[0]), pitch: -.3, lean: 0, wide: 1.15 };
+  } else {
+    const [x, y, a, z] = car.at, look = looks.get(car.id), fast = calm ? 0 : Math.min(.22, Math.max(0, Math.hypot(car.vx, car.vy) - 430) / 700);
+    if (car === own && seated()) {
+      const [f, , up] = engine ? engine.facing(a, look.pitch, 0) : [[Math.cos(a), Math.sin(a), 0], 0, [0, 0, 1]], twist = car.spin ? (1 - Math.cos(car.spin / 58 * 2 * Math.PI)) * .16 * (calm ? 0 : 1) : 0;
+      // In your seat. The view leans into the bend, and looks a little to where a drift takes you.
+      Object.assign(cam, { x: x - f[0] * 12 + up[0] * 31, y: y - f[1] * 12 + up[1] * 31, z: z - f[2] * 12 + up[2] * 31, a: a + car.s * .07 + twist, pitch: look.pitch * .85 - .15, lean: calm ? 0 : look.lean * .8 });
+      cam.wide += (1.2 + fast - cam.wide) * soft(6);
+      if (shake > .02) { cam.z += Math.sin(now / 17) * shake * 1.500; cam.lean += Math.sin(now / 23) * shake * .04; }
+      cam.set = true;
+      return;
+    }
+    const turned = cam.set ? cam.a + turnTo(a - cam.a) * soft(6) : a;
+    to = { x: x - Math.cos(turned) * 88, y: y - Math.sin(turned) * 88, z: z + 46, a: turned, pitch: look.pitch * .4 - .2, lean: 0, wide: 1.1 + fast };
+    Object.assign(cam, { x: to.x, y: to.y, a: turned, lean: 0 });
+  }
+  const part = cam.set ? soft(7) : 1;
+  if (!car) { cam.x = to.x; cam.y = to.y; cam.a += turnTo(to.a - cam.a) * (cam.set ? soft(2.500) : 1); cam.lean = 0; }
+  cam.z += (to.z - cam.z) * part; cam.pitch += (to.pitch - cam.pitch) * part; cam.wide += (to.wide - cam.wide) * part;
+  cam.set = true;
+}
+
+function draw(order, own, now) {
+  const { mesh, light } = world.get(view.track), track = TRACKS[view.track], { parts } = world, ratio = Math.min(devicePixelRatio, 2) * sharp;
+  engine.begin(cam, light, Math.round(innerWidth * ratio), Math.round(innerHeight * ratio));
+  engine.draw(mesh);
+  const close = (p, far = 2600) => Math.hypot(p.x - cam.x, p.y - cam.y) < far;
+  track.boxes.forEach((b, i) => { if (view.boxes[i] !== "0" && close(b)) engine.draw(parts.present, { x: b.x, y: b.y, z: b.z + 22 + Math.sin(now / 300 + i) * 3, a: now / 700 + i }); });
+  for (const t of things) {
+    if (t.err) { t.err = t.err.map((e) => e * .85); }
+    if (t.kind === "marble") engine.draw(parts.marble, { x: t.x + (t.err?.[0] ?? 0), y: t.y + (t.err?.[1] ?? 0), z: t.z + 12, a: Math.atan2(track.points[Math.floor(t.f)].dy, track.points[Math.floor(t.f)].dx), pitch: -now / 60 });
+    else engine.draw(parts.jam, { x: t.x, y: t.y, z: t.z + .8 });
+  }
+  const sitting = seated();
+  for (const car of order) {
+    const [x, y, a, z] = car.at, look = looks.get(car.id);
+    if (!close({ x, y }, 3500)) continue;
+    const p = track.points[car.k], floor = floorAt(track, car.k + ((x - p.x) * p.dx + (y - p.y) * p.dy) / SPACING, (y - p.y) * p.dx - (x - p.x) * p.dy);
+    engine.draw(parts.shadow, { x, y, z: floor + 1.900, a, pitch: car.air > 3 ? 0 : look.pitch, alpha: .32 });
+    const twirl = car === own && sitting ? 0 : car.spin / 58 * Math.PI * 4;
+    world.car({ x, y, z, a: a + look.slip * (car === own && sitting ? 0 : 1) + twirl, pitch: look.pitch, lean: car === own && sitting ? 0 : look.lean, spin: look.spin, s: car.s, bot: car.bot, tint: COLOURS[car.colour % COLOURS.length] }, car === own && sitting);
+  }
+  engine.dots(dust.filter((d) => Math.hypot(d.x - cam.x, d.y - cam.y) > 75), .9); // Not in your face
+  for (const car of order) if (car.bubble && close({ x: car.at[0], y: car.at[1] })) engine.draw(parts.bubble, { x: car.at[0], y: car.at[1], z: car.at[3] + 16, a: now / 900, alpha: (car === own && sitting ? .13 : .34) * (car.bubble < 90 && car.bubble % 20 < 10 ? .4 : 1) });
 }
 
 const far = (car) => { const p = TRACKS[view.track].points[car.k]; return car.p + ((car.x - p.x) * p.dx + (car.y - p.y) * p.dy) / SPACING; };
 const ranked = () => Object.values(cars).sort((a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity) || far(b) - far(a) || 0);
 
-// --- Words above the rug ---
+// --- Words above the picture ---
 const write = (id, text) => { if (el(id).textContent !== text) el(id).textContent = text; };
-let listed = "";
+let listed = "", heldItem;
 function overlay(order, dt) {
-  const { phase } = view, car = mine(), racing = phase === "race" || phase === "count";
-  document.body.classList.toggle("racing", racing);
-  document.body.classList.toggle("lobby", phase === "lobby");
-  document.body.classList.toggle("waiting", !racing); // The panel has its own invite button
-  document.body.classList.toggle("driving", racing && !!car);
-  el("standings").hidden = !racing;
-  el("lap").hidden = !racing;
+  const { phase } = view, car = mine(), racing = phase === "race" || phase === "count", at = car && TRACKS[view.track].points[car.k];
+  for (const [name, on] of Object.entries({ racing, lobby: phase === "lobby", waiting: !racing, driving: racing && !!car && car.ms === null })) document.body.classList.toggle(name, on); // While waiting, the panel has its own invite button
+  el("standings").hidden = el("lap").hidden = !racing;
+  el("place").hidden = !racing || !car;
   if (racing) {
     const rows = order.map((c) => ({ id: c.id, name: c.id === me ? "You" : c.name, colour: c.colour, away: players.some((p) => p.id === c.id && !p.connected) }));
     if (listed !== (listed = JSON.stringify(rows))) el("standings").replaceChildren(...rows.map((r, i) => {
@@ -165,19 +243,56 @@ function overlay(order, dt) {
     }));
     const lead = car || order[0], time = lead?.ms ?? view.time * 1000 / 60;
     write("lap", `Lap ${Math.min(LAPS, (lead?.laps ?? 0) + 1)}/${LAPS}  ${clock(time).slice(0, -1)}`);
+    if (car) write("place", PLACES[order.indexOf(car)]);
   }
+  const item = car?.item ?? null;
+  if (heldItem !== item) { heldItem = item; el("symbol").innerHTML = item ? `<svg viewBox="0 0 24 33" aria-hidden="true">${ITEMS[item][1]}</svg>` : ""; write("itemname", item ? ITEMS[item][0] : "Item"); el("item").classList.toggle("full", !!item); el("item").setAttribute("aria-label", item ? `Use ${ITEMS[item][0]}` : "No item"); }
 
   // Which way the car faces, unless it is standing still
-  const at = car && TRACKS[view.track].points[car.k];
-  backwards = car && driving(car) && phase === "race" && car.vx * at.dx + car.vy * at.dy < -60 ? backwards + dt : 0;
+  backwards = car && driving(car) && phase === "race" && !car.spin && car.vx * at.dx + car.vy * at.dy < -60 ? backwards + dt : 0;
   if (phase === "race" && !shownGo) shownGo = view.time < 60 ? 1 : 9;
   if (phase !== "race") shownGo = 0; else if (shownGo < 2) shownGo += dt;
   const big = phase === "count" ? String(Math.max(1, Math.min(3, Math.ceil(view.clock / 1000)))) : shownGo && shownGo < 2 ? "Go!" : "";
-  const small = big || phase !== "race" ? "" : car && car.ms !== null ? `You finished ${PLACES[order.indexOf(car)]}!` : backwards > .7 ? "Wrong way" : view.clock ? `${Math.ceil(view.clock / 1000)} seconds left` : "";
+  const small = big || phase !== "race" ? "" : car && car.ms !== null ? `You finished ${PLACES[order.indexOf(car)]}!` : backwards > .7 ? "Wrong way" : told && performance.now() - toldAt < 1700 ? told : view.clock ? `${Math.ceil(view.clock / 1000)} seconds left` : "";
   el("message").className = big ? "" : "small";
   write("message", big || small);
+
+  // Names above the cars, and lines when you are fast
+  const ratio = Math.min(devicePixelRatio, 2), w = innerWidth, h = innerHeight;
+  if (hud.width !== Math.round(w * ratio) || hud.height !== Math.round(h * ratio)) { hud.width = Math.round(w * ratio); hud.height = Math.round(h * ratio); }
+  pen.setTransform(ratio, 0, 0, ratio, 0, 0); pen.clearRect(0, 0, w, h);
+  if (world) {
+    pen.textAlign = "center"; pen.lineJoin = "round"; pen.strokeStyle = "#1d2430"; pen.fillStyle = "#fff";
+    for (const c of order) {
+      const [x, y, deep] = engine.spot(c.at[0], c.at[1], c.at[3] + 50);
+      if (c.id === me || deep < 75 || deep > 900 || phase === "results") continue;
+      const size = Math.max(11, Math.min(19, 2600 / deep)); pen.globalAlpha = Math.min(1, (900 - deep) / 200);
+      pen.font = `700 ${size}px ${getComputedStyle(document.body).fontFamily}`; pen.lineWidth = size / 4;
+      pen.strokeText(c.name, x * w, y * h); pen.fillText(c.name, x * w, y * h);
+    }
+    pen.globalAlpha = 1;
+    if (car?.b && !calm && phase === "race") {
+      pen.strokeStyle = "rgb(255 255 255 / .5)"; pen.lineWidth = 2.500; pen.beginPath();
+      for (let i = 0; i < 26; i++) { const a = Math.random() * 6.3, r = Math.hypot(w, h) / 2 * (.62 + Math.random() * .2), s = r * (1.12 + Math.random() * .2); pen.moveTo(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r); pen.lineTo(w / 2 + Math.cos(a) * s, h / 2 + Math.sin(a) * s); }
+      pen.stroke();
+    }
+  }
+  chart(order, ratio);
 }
 
+let roadFor = -1, road = null;
+function chart(order, ratio) { // The small map
+  const wide = Math.round(map.clientWidth * ratio);
+  if (!wide) return;
+  if (map.width !== wide) { map.width = wide; map.height = Math.round(wide * RUG.h / RUG.w); }
+  if (roadFor !== view.track) { roadFor = view.track; road = new Path2D(); TRACKS[view.track].points.forEach((p, i) => (i ? road.lineTo(p.x, p.y) : road.moveTo(p.x, p.y))); road.closePath(); }
+  const size = wide / RUG.w, dot = (x, y, r, fill) => { mapPen.fillStyle = fill; mapPen.beginPath(); mapPen.arc(x, y, r, 0, 7); mapPen.fill(); };
+  mapPen.setTransform(1, 0, 0, 1, 0, 0); mapPen.clearRect(0, 0, map.width, map.height); mapPen.setTransform(size, 0, 0, size, 0, 0);
+  mapPen.lineJoin = "round"; mapPen.strokeStyle = "#4b5566"; mapPen.lineWidth = 190; mapPen.stroke(road);
+  for (const c of [...order].reverse().sort((a, b) => (a.id === me) - (b.id === me))) { const own = c.id === me; dot(c.at[0], c.at[1], own ? 215 : 160, "#1d2430"); dot(c.at[0], c.at[1], own ? 160 : 115, COLOURS[c.colour % COLOURS.length]); }
+}
+
+// --- The panel before and after a race ---
 const trackButtons = TRACKS.map((track, index) => {
   const button = make("button"), svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
   svg.setAttribute("viewBox", `0 0 ${RUG.w} ${RUG.h}`);
@@ -200,16 +315,16 @@ function render(m) {
   if (el("panel").hidden) return;
   write("title", late ? "A race is on" : place === 0 ? "You won!" : place > 0 ? `You came ${PLACES[place]}` : results ? `${results[0].name} won!` : "Rug Rally");
   const record = records[track], alone = Object.keys(people).length < 2, lap = Math.min(LAPS, 1 + Math.max(0, ...Object.values(cars).map((c) => c.laps)));
-  write("hint", late ? `Lap ${lap} of ${LAPS}. Join at the back now, or wait here for the next race.`
+  write("hint", !world ? "This browser cannot show 3D pictures (WebGL 2). Try another browser." : late ? `Lap ${lap} of ${LAPS}. Join at the back now, or wait here for the next race.`
     : record ? `Best lap in this room: ${clock(record.ms)} by ${record.name}`
     : results || alone ? "" : "Start when everyone is here.");
   el("share").hidden = late;
   write("code", m.room.private ? "Only for the author’s team" : `or code ${m.room.code}`);
   write("start", late ? "Join this race" : results ? "Race again" : "Start race");
-  el("start").disabled = !Room.live;
+  el("start").disabled = !Room.live || !world;
   el("tracks").hidden = late;
   el("grid").hidden = phase !== "lobby";
-  el("keys").hidden = !!results;
+  el("how").hidden = !!results;
 
   // Who will race. Bots take the places that are left.
   const seats = Object.keys(people).map((id) => ({ name: people[id].name + (id === me ? " (you)" : ""), colour: people[id].colour, away: players.some((p) => p.id === id && !p.connected) }));
@@ -246,9 +361,20 @@ addEventListener("message", (e) => {
 });
 
 // --- Controls ---
-const KEYS = { ArrowUp: { go: 1 }, KeyW: { go: 1 }, ArrowDown: { go: -1 }, KeyS: { go: -1 }, ArrowLeft: { turn: -1 }, KeyA: { turn: -1 }, ArrowRight: { turn: 1 }, KeyD: { turn: 1 } };
+const useItem = () => { if (mine()?.item && view.phase === "race") Room.move({ type: "use" }); };
+const swapView = () => { inside = !inside; cam.set = false; el("view").setAttribute("aria-pressed", String(!inside)); };
+const swapSound = () => { const on = Sound.toggle(); el("sound").textContent = on ? "Sound on" : "Sound off"; };
+el("sound").textContent = Sound.on ? "Sound on" : "Sound off";
+el("view").onclick = () => { swapView(); el("view").blur(); };
+el("sound").onclick = () => { swapSound(); el("sound").blur(); };
+const KEYS = { ArrowUp: { go: 1 }, KeyW: { go: 1 }, ArrowDown: { go: -1 }, KeyS: { go: -1 }, ArrowLeft: { turn: -1 }, KeyA: { turn: -1 }, ArrowRight: { turn: 1 }, KeyD: { turn: 1 }, Space: { drift: 1 }, ShiftLeft: { drift: 1 }, ShiftRight: { drift: 1 } };
+const TAPS = { KeyE: useItem, Enter: useItem, KeyC: swapView, KeyM: swapSound };
 addEventListener("keydown", (e) => {
-  if (!KEYS[e.code] || e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === "INPUT") return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === "INPUT") return;
+  // Outside a race, Space and Enter press buttons as usual.
+  if ((e.code === "Space" || e.code === "Enter") && (e.target.tagName === "BUTTON" || !document.body.classList.contains("racing"))) return;
+  if (TAPS[e.code]) { if (!e.repeat) TAPS[e.code](); return; }
+  if (!KEYS[e.code]) return;
   e.preventDefault();
   pressed.set(e.code, KEYS[e.code]);
 });
@@ -260,17 +386,20 @@ document.addEventListener("visibilitychange", () => pressed.clear());
 const pedals = el("pedals"), buttons = [...pedals.querySelectorAll("button")];
 function hold(e) {
   const under = document.elementFromPoint(e.clientX, e.clientY)?.closest?.("#pedals button");
-  if (under) pressed.set(e.pointerId, { go: Number(under.dataset.go ?? 0), turn: Number(under.dataset.turn ?? 0), under });
+  if (under) pressed.set(e.pointerId, { go: Number(under.dataset.go ?? 0), turn: Number(under.dataset.turn ?? 0), drift: Number(under.dataset.drift ?? 0), under });
   else pressed.delete(e.pointerId);
   show();
 }
 const show = () => { const held = new Set([...pressed.values()].map((c) => c.under)); for (const b of buttons) b.classList.toggle("held", held.has(b)); };
 const letGo = (e) => { pressed.delete(e.pointerId); show(); };
-pedals.addEventListener("pointerdown", (e) => { e.preventDefault(); pedals.setPointerCapture(e.pointerId); hold(e); });
-pedals.addEventListener("pointermove", (e) => { if (pressed.has(e.pointerId) || e.buttons) hold(e); });
+pedals.addEventListener("pointerdown", (e) => { if (!e.target.closest("button")) return; e.preventDefault(); pedals.setPointerCapture(e.pointerId); hold(e); });
+pedals.addEventListener("pointermove", (e) => { if (pressed.has(e.pointerId)) hold(e); });
 pedals.addEventListener("pointerup", letGo);
 pedals.addEventListener("pointercancel", letGo);
-addEventListener("contextmenu", (e) => { if (e.target.closest?.("#pedals")) e.preventDefault(); });
+el("item").addEventListener("pointerdown", (e) => { e.preventDefault(); useItem(); });
+el("item").addEventListener("click", (e) => { if (!e.detail) useItem(); }); // From a keyboard or a screen reader
+addEventListener("contextmenu", (e) => { if (e.target.closest?.("#pedals, #item, canvas")) e.preventDefault(); });
+stage.addEventListener("webglcontextlost", () => location.reload()); // The seat in the room is kept
 
 requestAnimationFrame(frame);
 Room.start({ min: 1, render, colour: (id, m) => COLOURS[m.view.people[id]?.colour % COLOURS.length] });
