@@ -63,8 +63,10 @@ function step(car, go, turn, track) {
   for (const pad of pads) if (Math.abs(car.k - pad.k) < 2 && Math.abs(side - pad.side) < 34) car.b = 55;
 
   const speed = car.vx * Math.cos(car.a) + car.vy * Math.sin(car.a);
+  // With the pedal down, a car that is stuck against the edge can still turn away.
+  const grip = go > 0 && speed > -40 ? Math.max(speed, 60) : speed;
   car.s += (turn - car.s) * .2;
-  car.a += car.s * 3 / 60 * Math.max(-1, Math.min(1, speed / 150));
+  car.a += car.s * 3 / 60 * Math.max(-1, Math.min(1, grip / 150));
   const fx = Math.cos(car.a), fy = Math.sin(car.a);
   let ahead = car.vx * fx + car.vy * fy, slide = car.vy * fx - car.vx * fy;
   const push = go > 0 ? go * 330 : ahead > 0 ? go * 640 : go * 190;

@@ -5,7 +5,7 @@ const shared = (file) => /\/\/ --- shared: start ---.*\/\/ --- shared: end ---/s
 assert.equal(shared("server.js"), shared("assets/drive.js"), "The driving code in server.js and assets/drive.js has to be the same");
 
 const { default: game } = await import("data:text/javascript," + encodeURIComponent(readFileSync(new URL("server.js", import.meta.url), "utf8")));
-const { TRACKS, WALL } = new Function(shared("server.js") + "\nreturn { TRACKS, WALL };")();
+const { TRACKS, WALL, step } = new Function(shared("server.js") + "\nreturn { TRACKS, WALL, step };")();
 const ctx = { reject(reason) { throw new Error(reason); } };
 const player = { id: "a", name: "Ann" };
 
@@ -41,6 +41,17 @@ TRACKS.forEach((track, index) => {
   assert.ok(state.results.every((r) => r.bot || r.ms), "Everyone finishes");
   assert.throws(() => game.onMessage(state, player, { type: "drive", n: 1, go: 9, turn: 0 }, ctx), /steering/);
 });
+
+// Nose first against the edge of the carpet, a car can still steer away with the pedal down.
+for (const track of TRACKS) for (let k = 0; k < track.points.length; k += 5) for (const side of [-1, 1]) {
+  const { points } = track, p = points[k], angle = Math.atan2(p.dx * side, -p.dy * side);
+  const car = { x: p.x - p.dy * side * WALL, y: p.y + p.dx * side * WALL, a: angle, vx: 0, vy: 0, s: 0, b: 0, k, p: k };
+  for (let i = 0; i < 180; i++) {
+    const at = points[(car.k + 7) % points.length], turn = Math.sin(Math.atan2(at.y - car.y, at.x - car.x) - car.a);
+    step(car, 1, turn > .1 ? 1 : turn < -.1 ? -1 : 0, track);
+  }
+  assert.ok(Math.hypot(car.vx, car.vy) > 100, `Stuck on ${track.name} at ${k}, side ${side}`);
+}
 
 // Someone who arrives in the middle waits in the lobby, and can join at the back.
 const state = game.setup(ctx), late = { id: "b", name: "Bo" };
