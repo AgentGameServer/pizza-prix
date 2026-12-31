@@ -15,7 +15,7 @@ main button, .invite, main input { pointer-events: auto; }
 .right { right: max(10px, env(safe-area-inset-right)); justify-items: end; }
 .bar { flex-wrap: wrap; justify-content: start; }
 .people { padding: 5px 12px; border-radius: var(--round); background: var(--panel); font-size: 15px; }
-.racing .people { display: none; }
+.racing .people, .lobby .people, .lobby .right { display: none; }
 .racing .open-invite { min-height: 44px; padding: 2px 12px; font-size: 14px; }
 .invite.floating { max-width: min(460px, calc(100vw - 28px)); }
 
@@ -32,6 +32,17 @@ main button, .invite, main input { pointer-events: auto; }
 #panel { position: absolute; left: 50%; top: 16%; translate: -50%; width: min(350px, calc(100vw - 24px)); max-height: 80%; overflow: auto; pointer-events: auto; display: grid; gap: 11px; padding: 18px; text-align: center; background: var(--panel); border-radius: 22px; box-shadow: 0 5px 0 rgb(29 36 48 / .28); }
 #panel h1 { font-size: 30px; font-weight: 800; }
 #hint { font-size: 15px; }
+#hint:empty { display: none; }
+#grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; text-align: left; font-size: 15px; font-weight: 700; }
+#grid li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: #f0e5c9; }
+#grid i { flex: none; width: 24px; height: 14px; border-radius: 5px; background: var(--chip, transparent); border: 2px solid var(--ink); }
+#grid span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#grid .bot { background: none; box-shadow: inset 0 0 0 2px #f0e5c9; font-weight: 400; }
+#grid .bot i { border-style: dashed; }
+#grid .away { opacity: .5; }
+#keys { font-size: 14px; }
+#keys kbd { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: 8px; border: 2px solid var(--ink); border-radius: 6px; font: 11px/1 var(--font); }
+#keys kbd + kbd { margin-left: 3px; }
 #tracks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
 #tracks button { display: grid; gap: 3px; justify-items: center; padding: 7px 3px; background: #f0e5c9; font-size: 12.5px; line-height: 1.15; }
 #tracks button[aria-pressed="true"] { background: var(--ink); color: #fff; }
@@ -43,14 +54,15 @@ main button, .invite, main input { pointer-events: auto; }
 #results li { display: grid; grid-template-columns: 2.4em 13px 1fr auto; align-items: center; gap: 9px; padding: 4px 0; }
 #results span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-#message { position: absolute; inset: 0 0 34%; display: grid; place-items: center; font-size: clamp(44px, 12vw, 120px); font-weight: 900; line-height: 1; text-align: center; color: #fff; -webkit-text-stroke: .09em var(--ink); paint-order: stroke fill; }
-#message.small { font-size: clamp(26px, 6vw, 48px); inset: 0 0 44%; }
+#message { position: absolute; inset: 0 0 62%; display: grid; place-items: center; font-size: clamp(44px, 12vw, 120px); font-weight: 900; line-height: 1; text-align: center; color: #fff; -webkit-text-stroke: .09em var(--ink); paint-order: stroke fill; }
+#message.small { font-size: clamp(26px, 6vw, 48px); inset: 0 0 58%; }
 
 .pedals { display: none; position: absolute; inset: auto 0 max(52px, env(safe-area-inset-bottom)); justify-content: space-between; padding: 0 12px; }
 .pedals div { display: flex; gap: 8px; align-items: end; }
 .pedals button { width: clamp(64px, 19vw, 92px); height: 84px; padding: 0; font-size: 19px; background: rgb(255 248 231 / .82); touch-action: none; }
 .pedals [data-go="1"] { background: rgb(255 206 46 / .92); }
 .pedals .held { background: var(--ink); color: #fff; }
-@media (pointer: coarse) { .pedals { display: flex; } }
-@media (max-width: 560px) { #panel { top: 170px; max-height: calc(100% - 320px); } }
-@media (max-height: 480px) { #panel { top: 8px; max-height: calc(100% - 16px); gap: 7px; padding: 12px; } #panel h1 { font-size: 22px; } #tracks svg { display: none; } body:not(.racing) .left { max-width: calc(50vw - 192px); } }
+@media (pointer: coarse) { .driving .pedals { display: flex; } #keys { display: none; } }
+.lobby #panel { top: 50%; translate: -50% -50%; width: min(420px, calc(100vw - 24px)); }
+@media (max-width: 560px) { body:not(.lobby) #panel { top: 170px; max-height: calc(100% - 320px); } }
+@media (max-height: 480px) { body:not(.lobby) #panel { top: 8px; } #panel { max-height: calc(100% - 16px); gap: 7px; padding: 12px; } #panel h1 { font-size: 22px; } #tracks svg { display: none; } body:not(.racing) .left { max-width: calc(50vw - 192px); } }

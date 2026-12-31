@@ -19,8 +19,13 @@ TRACKS.forEach((track, index) => {
     sharpest = Math.min(sharpest, Math.hypot(q.x - p.x, q.y - p.y) / bend);
   });
 
+  // Up is "go", so every place on the grid has to face up the screen.
+  for (let k = -14; k < 4; k++) assert.ok(points[(k + count) % count].dy < (k < -8 ? -.93 : -.98), `${track.name} does not start upwards at ${k}: ${points[(k + count) % count].dy}`);
+
   const state = game.setup(ctx);
   game.onJoin(state, player, ctx);
+  game.onTick(state, 50, ctx);
+  assert.deepEqual([state.phase, state.cars], ["lobby", {}], "Nothing drives in the lobby");
   if (index) game.onMessage(state, player, { type: "track", track: index }, ctx);
   game.onMessage(state, player, { type: "start" }, ctx);
   let ticks = 0;
@@ -36,4 +41,20 @@ TRACKS.forEach((track, index) => {
   assert.ok(state.results.every((r) => r.bot || r.ms), "Everyone finishes");
   assert.throws(() => game.onMessage(state, player, { type: "drive", n: 1, go: 9, turn: 0 }, ctx), /steering/);
 });
+
+// Someone who arrives in the middle waits in the lobby, and can join at the back.
+const state = game.setup(ctx), late = { id: "b", name: "Bo" };
+game.onJoin(state, player, ctx);
+assert.throws(() => game.onMessage(state, player, { type: "join" }, ctx), /no race/);
+game.onMessage(state, player, { type: "start" }, ctx);
+game.onJoin(state, late, ctx);
+assert.equal(state.cars.b, undefined);
+game.onMessage(state, late, { type: "join" }, ctx);
+assert.equal(Object.keys(state.cars).length, 5);
+assert.equal(new Set(Object.values(state.cars).map((c) => c.colour)).size, 5);
+assert.throws(() => game.onMessage(state, late, { type: "join" }, ctx), /in this race/);
+game.onLeave(state, late, ctx);
+assert.equal(state.phase, "count");
+game.onLeave(state, player, ctx);
+assert.deepEqual([state.phase, state.cars], ["lobby", {}], "Bots do not race alone");
 console.log("ok");

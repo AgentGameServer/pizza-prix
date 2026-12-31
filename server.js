@@ -3,14 +3,16 @@
 
 // --- shared: start ---
 const STEPS = 3, TICK_MS = 50; // Three steps of 1/60 second in every tick
+const GRID = 4; // Bots fill the places up to this many cars
 const LAPS = 3, HALF = 64, WALL = 104, SPACING = 40, CAR = 17; // Half the road, how far the carpet goes, and a car's radius
 const RUG = { w: 3000, h: 2000 };
 
-// Corners of each track. The road is a smooth loop through them.
+// Corners of each track. The road is a smooth loop through them. The line is at the second corner, on a straight that
+// goes up the screen, so that the Up key is also the way the cars set off.
 const TRACKS = [
-  { name: "Bedroom Bends", pads: [[.12, 20], [.55, -20]], corners: [[700, 1700], [1450, 1660], [2200, 1720], [2700, 1420], [2560, 980], [2100, 860], [1960, 460], [1450, 290], [1080, 560], [700, 330], [310, 640], [430, 1080], [290, 1450]] },
-  { name: "Sock Drawer", pads: [[.05, 0], [.4, 25], [.72, -25]], corners: [[600, 300], [1300, 270], [2050, 300], [2650, 330], [2720, 750], [2250, 880], [1750, 720], [1300, 900], [1500, 1240], [2050, 1260], [2600, 1330], [2560, 1730], [2000, 1740], [1300, 1700], [700, 1740], [330, 1450], [620, 1080], [320, 700]] },
-  { name: "Under the Bed", pads: [[.08, -20], [.5, 20], [.85, 0]], corners: [[1500, 1740], [2250, 1720], [2700, 1560], [2640, 1180], [2200, 1180], [1800, 1320], [1520, 1080], [1800, 800], [2400, 760], [2720, 520], [2420, 250], [1800, 280], [1300, 420], [1130, 820], [1040, 1240], [780, 1260], [720, 880], [760, 460], [500, 250], [270, 480], [290, 1000], [340, 1500], [800, 1720]] },
+  { name: "Bedroom Bends", pads: [[.17, 20], [.6, -20]], corners: [[300, 1400], [300, 900], [340, 520], [700, 310], [1080, 560], [1450, 290], [1960, 460], [2100, 860], [2560, 980], [2700, 1420], [2200, 1720], [1450, 1660], [800, 1720], [400, 1690]] },
+  { name: "Sock Drawer", pads: [[.1, 0], [.45, 25], [.77, -25]], corners: [[300, 1300], [300, 860], [330, 520], [620, 300], [1300, 270], [2050, 300], [2650, 330], [2720, 750], [2250, 880], [1750, 720], [1300, 900], [1500, 1240], [2050, 1260], [2600, 1330], [2560, 1730], [2000, 1740], [1300, 1700], [760, 1740], [380, 1660]] },
+  { name: "Under the Bed", pads: [[.15, 0], [.5, 20], [.92, -20]], corners: [[300, 1400], [300, 900], [290, 480], [500, 250], [760, 460], [720, 880], [780, 1260], [1040, 1240], [1130, 820], [1300, 420], [1800, 280], [2420, 250], [2720, 520], [2400, 760], [1800, 800], [1520, 1080], [1800, 1320], [2200, 1180], [2640, 1180], [2700, 1560], [2250, 1720], [1500, 1740], [800, 1720], [400, 1680]] },
 ].map((track) => {
   const c = track.corners, fine = [];
   for (let i = 0; i < c.length; i++) {
@@ -97,7 +99,7 @@ function bump(cars) {
 }
 // --- shared: end ---
 
-const GRID = 4, COUNTDOWN = 3600, CLOSING = 25_000, LONGEST = 240_000;
+const COUNTDOWN = 3600, CLOSING = 25_000, LONGEST = 240_000;
 const BOTS = ["Beep", "Zoomba", "Crumbs"];
 const round = (n, to) => Math.round(n * to) / to;
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -111,21 +113,25 @@ function place(car, slot, track) {
   });
 }
 
-function newCar(state, name, bot) {
-  const used = Object.values(state.cars).map((c) => c.colour);
+function freeColour(state) {
+  const used = [...Object.values(state.people), ...Object.values(state.cars)].map((c) => c.colour);
   let colour = 0;
   while (used.includes(colour)) colour++;
-  return { name, colour, bot };
+  return colour;
 }
 
-function line(state) { // Puts everyone on the grid for a new race
-  for (const id of Object.keys(state.cars)) if (state.cars[id].bot) delete state.cars[id];
-  const people = Object.keys(state.cars).length;
-  for (let i = 0; i < GRID - people; i++) state.cars["bot" + i] = { ...newCar(state, BOTS[i], true), skill: .96 - i * .04, lane: [-22, 24, 0][i] };
+function line(state) { // Puts everyone in the lobby on the grid for a new race
+  state.cars = {};
+  const ids = Object.keys(state.people);
   // Bots go first, so that people have someone to overtake.
-  const order = Object.values(state.cars).sort((a, b) => b.bot - a.bot);
-  order.forEach((car, slot) => place(car, slot, TRACKS[state.track]));
+  for (let i = 0; i < GRID - ids.length; i++) state.cars["bot" + i] = { name: BOTS[i], colour: freeColour(state), bot: true, skill: .96 - i * .04, lane: [-22, 24, 0][i] };
+  for (const id of ids) state.cars[id] = { ...state.people[id], bot: false };
+  Object.values(state.cars).forEach((car, slot) => place(car, slot, TRACKS[state.track]));
   Object.assign(state, { phase: "count", clock: COUNTDOWN, time: 0, round: state.round + 1, results: null });
+}
+
+function lobby(state) {
+  Object.assign(state, { phase: "lobby", clock: 0, time: 0, cars: {}, results: null, round: state.round + 1 });
 }
 
 /** Steers for a place further along the road. Bots drive like this, and so does everyone after the finish. */
@@ -202,23 +208,23 @@ export default {
   tickRate: 20,
 
   setup() {
+    // `people` is everyone in the room. `cars` is who is in this race, bots too. Nothing drives in the lobby.
     // `wheel` is what each person is doing with the controls. `n` counts their ticks, see onMessage.
-    return { phase: "warm", track: 0, round: 0, clock: 0, time: 0, late: 0, cars: {}, wheel: {}, results: null, records: TRACKS.map(() => null) };
+    return { phase: "lobby", track: 0, round: 0, clock: 0, time: 0, late: 0, people: {}, cars: {}, wheel: {}, results: null, records: TRACKS.map(() => null) };
   },
 
   onJoin(state, player) {
-    if (state.cars[player.id]) return;
-    // In the middle of a race, they start at the back and drive along.
-    const car = newCar(state, player.name, false);
-    place(car, Object.keys(state.cars).length, TRACKS[state.track]);
-    car.lapAt = Math.round(state.time * 1000 / 60);
-    state.cars[player.id] = car;
+    if (state.people[player.id]) return;
+    state.people[player.id] = { name: player.name, colour: freeColour(state) };
     state.wheel[player.id] = { n: null, quiet: 0, go: 0, turn: 0, next: [] };
   },
 
   onLeave(state, player) {
+    delete state.people[player.id];
     delete state.cars[player.id];
     delete state.wheel[player.id];
+    // Bots do not race on their own.
+    if ((state.phase === "count" || state.phase === "race") && Object.values(state.cars).every((c) => c.bot)) lobby(state);
   },
 
   onMessage(state, player, msg, ctx) {
@@ -238,18 +244,24 @@ export default {
       wheel.quiet = 0;
       return;
     }
-    const waiting = state.phase === "warm" || state.phase === "results";
+    const waiting = state.phase === "lobby" || state.phase === "results";
     if (msg.type === "start") {
       if (!waiting) ctx.reject("The race is already on");
       line(state);
+    } else if (msg.type === "join") {
+      if (waiting) ctx.reject("There is no race to join");
+      if (state.cars[player.id]) ctx.reject("You are in this race");
+      // In the middle of a race, they start at the back and drive along.
+      const car = { ...state.people[player.id], bot: false };
+      place(car, Object.keys(state.cars).length, TRACKS[state.track]);
+      car.lapAt = Math.round(state.time * 1000 / 60);
+      state.cars[player.id] = car;
     } else if (msg.type === "track") {
       if (!Number.isInteger(msg.track) || !TRACKS[msg.track]) ctx.reject("Unknown track");
       if (!waiting) ctx.reject("Pick a track after this race");
-      if (msg.track === state.track && state.phase === "warm") return;
+      if (msg.track === state.track && state.phase === "lobby") return;
       state.track = msg.track;
-      for (const id of Object.keys(state.cars)) if (state.cars[id].bot) delete state.cars[id];
-      Object.values(state.cars).forEach((car, slot) => place(car, slot, TRACKS[state.track]));
-      Object.assign(state, { phase: "warm", clock: 0, results: null, round: state.round + 1 });
+      lobby(state);
     } else ctx.reject("Unknown move");
   },
 
@@ -260,7 +272,7 @@ export default {
   },
 
   view(state, player) {
-    const { phase, track, round, clock, time, cars, results, records } = state;
-    return { phase, track, round, clock, time, cars, results, records, n: (player && state.wheel[player.id]?.n) ?? null };
+    const { phase, track, round, clock, time, people, cars, results, records } = state;
+    return { phase, track, round, clock, time, people, cars, results, records, n: (player && state.wheel[player.id]?.n) ?? null };
   },
 };

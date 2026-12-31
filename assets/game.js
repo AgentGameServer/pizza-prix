@@ -17,7 +17,7 @@ const camera = { x: RUG.w / 2, y: RUG.h / 2, set: false };
 let marks = [], fluff = [], backwards = 0;
 
 const mine = () => view && me && cars[me];
-const driving = (car) => (view.phase === "warm" || view.phase === "race") && car.ms === null;
+const driving = (car) => view.phase === "race" && car.ms === null;
 
 // --- Driving ahead ---
 function sample(n) {
@@ -94,7 +94,7 @@ function frame(now) {
   if (Room.latest.status === "live") {
     spare += dt * 60;
     while (spare >= 1) {
-      if (me && steps % STEPS === 0) sample(steps / STEPS);
+      if (mine() && steps % STEPS === 0) sample(steps / STEPS);
       advance();
       spare -= 1;
     }
@@ -109,7 +109,10 @@ function frame(now) {
 
   const ratio = Math.min(devicePixelRatio, 2), w = innerWidth, h = innerHeight;
   if (stage.width !== Math.round(w * ratio) || stage.height !== Math.round(h * ratio)) { stage.width = Math.round(w * ratio); stage.height = Math.round(h * ratio); }
-  const order = ranked(), follow = mine() || order[0], zoom = Math.sqrt(w * h) / 950;
+  const order = ranked(), follow = mine() || order[0];
+  // The lobby shows the whole rug behind the panel. A race follows a car.
+  const zoom = follow ? Math.sqrt(w * h) / 950 : Math.max(w / RUG.w, h / RUG.h);
+  if (!follow) Object.assign(camera, { x: RUG.w / 2, y: RUG.h / 2, set: false });
   if (follow) {
     // Keep the car in view below the panel, when there is room.
     const panel = el("panel").hidden ? 0 : el("panel").getBoundingClientRect().bottom, floor = h - (touch.matches && h > w ? 150 : 0), low = panel && floor - panel > 60 ? (panel + floor) / 2 - h / 2 : 0;
@@ -147,6 +150,8 @@ let listed = "";
 function overlay(order, dt) {
   const { phase } = view, car = mine(), racing = phase === "race" || phase === "count";
   document.body.classList.toggle("racing", racing);
+  document.body.classList.toggle("lobby", phase === "lobby");
+  document.body.classList.toggle("driving", racing && !!car);
   el("standings").hidden = !racing;
   el("lap").hidden = !racing;
   if (racing) {
@@ -184,18 +189,33 @@ const trackButtons = TRACKS.map((track, index) => {
   el("tracks").append(button);
   return button;
 });
-el("start").onclick = () => { Room.move({ type: "start" }); el("start").blur(); };
+el("start").onclick = () => { Room.move({ type: view.phase === "race" || view.phase === "count" ? "join" : "start" }); el("start").blur(); };
 
+let gridded = "";
 function render(m) {
   news(m);
-  const { phase, results, records, track } = view, waiting = phase === "warm" || phase === "results", place = results?.findIndex((r) => r.id === me) ?? -1;
-  el("panel").hidden = !waiting || m.status === "ended";
-  if (!waiting) return;
-  write("title", place === 0 ? "You won!" : place > 0 ? `You came ${PLACES[place]}` : results ? `${results[0].name} won!` : "Rug Rally");
-  const record = records[track];
-  write("hint", record ? `Best lap in this room: ${clock(record.ms)} by ${record.name}` : results ? "" : `${touch.matches ? "Drive with the buttons below" : "Drive with the arrow keys or WASD"}. Take a warm-up lap, then start when everyone is here. Yellow arrows make you fast.`);
-  write("start", results ? "Race again" : "Start race");
+  const { phase, results, records, track, people } = view, waiting = phase === "lobby" || phase === "results", late = !waiting && !!me && !mine(), place = results?.findIndex((r) => r.id === me) ?? -1;
+  el("panel").hidden = !(waiting || late) || m.status === "ended";
+  if (el("panel").hidden) return;
+  write("title", late ? "A race is on" : place === 0 ? "You won!" : place > 0 ? `You came ${PLACES[place]}` : results ? `${results[0].name} won!` : "Rug Rally");
+  const record = records[track], alone = Object.keys(people).length < 2, lap = Math.min(LAPS, 1 + Math.max(0, ...Object.values(cars).map((c) => c.laps)));
+  write("hint", late ? `Lap ${lap} of ${LAPS}. Join at the back now, or wait here for the next race.`
+    : record ? `Best lap in this room: ${clock(record.ms)} by ${record.name}`
+    : results ? "" : alone ? "Invite friends, or race the bots." : "Start when everyone is here.");
+  write("start", late ? "Join this race" : results ? "Race again" : "Start race");
   el("start").disabled = !Room.live;
+  el("tracks").hidden = late;
+  el("grid").hidden = phase !== "lobby";
+  el("keys").hidden = !!results;
+
+  // Who will race. Bots take the places that are left.
+  const seats = Object.keys(people).map((id) => ({ name: people[id].name + (id === me ? " (you)" : ""), colour: people[id].colour, away: players.some((p) => p.id === id && !p.connected) }));
+  while (seats.length < GRID) seats.push({ name: "Bot" });
+  if (gridded !== (gridded = JSON.stringify(seats))) el("grid").replaceChildren(...seats.map((s) => {
+    const row = make("li", s.colour === undefined ? "bot" : s.away ? "away" : "", make("i"), make("span", "", s.name + (s.away ? " (away)" : "")));
+    if (s.colour !== undefined) row.style.setProperty("--chip", COLOURS[s.colour % COLOURS.length]);
+    return row;
+  }));
   trackButtons.forEach((button, i) => { button.setAttribute("aria-pressed", String(i === track)); button.disabled = !Room.live; });
   const text = JSON.stringify(results);
   if (el("results").dataset.shown === text) return;
@@ -235,4 +255,4 @@ pedals.addEventListener("pointercancel", letGo);
 addEventListener("contextmenu", (e) => { if (e.target.closest?.("#pedals")) e.preventDefault(); });
 
 requestAnimationFrame(frame);
-Room.start({ min: 1, render, colour: (id, m) => COLOURS[m.view.cars[id]?.colour % COLOURS.length] });
+Room.start({ min: 1, render, colour: (id, m) => COLOURS[m.view.people[id]?.colour % COLOURS.length] });
