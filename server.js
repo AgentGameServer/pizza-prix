@@ -1,10 +1,10 @@
-// Rug Rally. Up to 8 toy cars race three laps through a giant bedroom. Bots fill the grid when there are few of you.
+// Rug Rally. Up to 8 pizza karts race three laps through a giant parlor. Bots fill the grid when there are few of you.
 // The server moves every car. The screen runs the same driving code, so your own car answers at once.
 
 // --- shared: start ---
 const STEPS = 3, TICK_MS = 50; // Three steps of 1/60 second in every tick
 const GRID = 6; // Bots fill the places up to this many cars
-const LAPS = 3, HALF = 90, WALL = 150, SPACING = 40, CAR = 17; // Half the road, how far the carpet goes, and a car's radius
+const LAPS = 3, HALF = 90, WALL = 150, SPACING = 40, CAR = 17; // Half the road, how far the cheese goes, and a car's radius
 const SIZE = 1.6, RUG = { w: 3000 * SIZE, h: 2000 * SIZE };
 const RAMP = { long: 3, high: 46, half: 56 }; // Length in points
 const SPARK = [30, 70]; // How long a drift has to last for a small and a big boost, in steps
@@ -12,9 +12,9 @@ const SPARK = [30, 70]; // How long a drift has to last for a small and a big bo
 // Corners of each track. The road is a smooth loop through them, and the line is at the second one.
 // `hills` are [where, height, half its length], `pads` and `boxes` are places along the lap from 0 to 1, `ramps` too.
 const TRACKS = [
-  { name: "Bedroom Bends", hills: [[.3, 110, .1], [.62, 150, .13]], ramps: [.4, .84], pads: [[.17, 30], [.57, -30], [.8, 0]], boxes: [.1, .34, .52, .73], corners: [[300, 1400], [300, 900], [340, 520], [700, 310], [1080, 560], [1450, 290], [1960, 460], [2100, 860], [2560, 980], [2700, 1420], [2200, 1720], [1450, 1660], [800, 1720], [400, 1690]] },
-  { name: "Sock Drawer", hills: [[.2, 90, .08], [.5, 170, .12], [.8, 90, .08]], ramps: [.245, .64], pads: [[.1, 0], [.45, 35], [.61, 0], [.82, -35]], boxes: [.06, .3, .55, .78], corners: [[300, 1300], [300, 820], [600, 300], [1300, 270], [2050, 300], [2650, 330], [2720, 750], [2250, 880], [1750, 720], [1300, 900], [1500, 1240], [2050, 1260], [2600, 1330], [2560, 1730], [2000, 1740], [1300, 1700], [760, 1740], [380, 1660]] },
-  { name: "Under the Bed", hills: [[.18, 120, .06], [.4, 150, .09], [.68, 120, .09]], ramps: [.445, .905], pads: [[.15, 0], [.42, 0], [.62, 30], [.88, 0]], boxes: [.05, .27, .5, .82], corners: [[300, 1400], [300, 900], [290, 480], [500, 250], [760, 460], [720, 880], [780, 1260], [1040, 1240], [1130, 820], [1300, 420], [1800, 280], [2420, 250], [2720, 520], [2400, 760], [1800, 800], [1520, 1080], [1800, 1320], [2200, 1180], [2640, 1180], [2700, 1560], [2250, 1720], [1500, 1740], [800, 1720], [400, 1680]] },
+  { name: "Margherita Mile", hills: [[.3, 110, .1], [.62, 150, .13]], ramps: [.4, .84], pads: [[.17, 30], [.57, -30], [.8, 0]], boxes: [.1, .34, .52, .73], corners: [[300, 1400], [300, 900], [340, 520], [700, 310], [1080, 560], [1450, 290], [1960, 460], [2100, 860], [2560, 980], [2700, 1420], [2200, 1720], [1450, 1660], [800, 1720], [400, 1690]] },
+  { name: "Pesto Pass", hills: [[.2, 90, .08], [.5, 170, .12], [.8, 90, .08]], ramps: [.245, .64], pads: [[.1, 0], [.45, 35], [.61, 0], [.82, -35]], boxes: [.06, .3, .55, .78], corners: [[300, 1300], [300, 820], [600, 300], [1300, 270], [2050, 300], [2650, 330], [2720, 750], [2250, 880], [1750, 720], [1300, 900], [1500, 1240], [2050, 1260], [2600, 1330], [2560, 1730], [2000, 1740], [1300, 1700], [760, 1740], [380, 1660]] },
+  { name: "Diavola Drop", hills: [[.18, 120, .06], [.4, 150, .09], [.68, 120, .09]], ramps: [.445, .905], pads: [[.15, 0], [.42, 0], [.62, 30], [.88, 0]], boxes: [.05, .27, .5, .82], corners: [[300, 1400], [300, 900], [290, 480], [500, 250], [760, 460], [720, 880], [780, 1260], [1040, 1240], [1130, 820], [1300, 420], [1800, 280], [2420, 250], [2720, 520], [2400, 760], [1800, 800], [1520, 1080], [1800, 1320], [2200, 1180], [2640, 1180], [2700, 1560], [2250, 1720], [1500, 1740], [800, 1720], [400, 1680]] },
 ].map((track) => {
   const c = track.corners.map(([x, y]) => [x * SIZE, y * SIZE]), fine = [];
   for (let i = 0; i < c.length; i++) {
@@ -67,7 +67,7 @@ function floorAt(track, f, side) {
 function step(car, go, turn, drift, track) {
   const { points, pads } = track, count = points.length;
   if (car.safe) car.safe -= 1;
-  if (car.bubble) car.bubble -= 1;
+  if (car.shield) car.shield -= 1;
   if (car.spin) { car.spin -= 1; go = turn = drift = 0; }
   // The nearest point is always close to the last one, so nobody can skip part of the track.
   let near = 0, least = Infinity;
@@ -133,7 +133,7 @@ function bump(cars) {
   }
 }
 
-/** Where a rolling marble is, 1/60 second later. It follows the road. */
+/** Where a rolling meatball is, 1/60 second later. It follows the road. */
 function roll(thing, track) {
   const { points } = track, count = points.length;
   thing.f = (thing.f + 860 / 60 / SPACING) % count;
@@ -144,8 +144,8 @@ function roll(thing, track) {
 // --- shared: end ---
 
 const COUNTDOWN = 3600, CLOSING = 25_000, LONGEST = 300_000;
-const BOTS = ["Beep", "Zoomba", "Crumbs", "Tumble", "Pickle"], LANES = [-34, 36, 0, -58, 58];
-const BOX_BACK = 30, SPIN = 58, SAFE = 100, BUBBLE = 480; // Ticks until a box is back, and steps for the others
+const BOTS = ["Gnocchi", "Nonna", "Pesto", "Ravioli", "Basilio"], LANES = [-34, 36, 0, -58, 58];
+const BOX_BACK = 30, SPIN = 58, SAFE = 100, SHIELD = 480; // Ticks until a box is back, and steps for the others
 const round = (n, to) => Math.round(n * to) / to;
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -154,7 +154,7 @@ function place(car, slot, track) {
   const count = track.points.length, back = 2 + slot * 1.5, k = count - Math.ceil(back), at = track.points[k], side = slot % 2 ? 36 : -36;
   Object.assign(car, {
     x: at.x - at.dy * side, y: at.y + at.dx * side, z: at.z, a: Math.atan2(at.dy, at.dx), vx: 0, vy: 0, vz: 0, air: 0, s: 0, b: 0, d: 0, c: 0, k, p: k - count,
-    spin: 0, safe: 0, bubble: 0, item: null, wait: 0, go: 0, turn: 0, drift: 0, laps: 0, lapAt: 0, best: null, ms: null,
+    spin: 0, safe: 0, shield: 0, item: null, wait: 0, go: 0, turn: 0, drift: 0, laps: 0, lapAt: 0, best: null, ms: null,
   });
 }
 
@@ -206,22 +206,22 @@ function finish(state) {
 /** The further behind, the better the item. */
 function pick(state, id, ctx) {
   const order = ranking(state), back = order.findIndex((r) => r.id === id) / Math.max(1, order.length - 1), luck = ctx.random();
-  if (luck < .15 + back * .4) return "battery";
-  if (luck < .4 + back * .45) return "marble";
-  return luck < .8 ? "jam" : "bubble";
+  if (luck < .15 + back * .4) return "chilli";
+  if (luck < .4 + back * .45) return "meatball";
+  return luck < .8 ? "oil" : "mozzarella";
 }
 
 function use(state, id) {
   const car = state.cars[id], track = TRACKS[state.track], { item } = car, at = track.points[car.k];
   if (!item || car.spin) return;
   car.item = null;
-  if (item === "battery") car.b = 100;
-  if (item === "bubble") car.bubble = BUBBLE;
+  if (item === "chilli") car.b = 100;
+  if (item === "mozzarella") car.shield = SHIELD;
   const side = Math.max(-HALF, Math.min(HALF, (car.y - at.y) * at.dx - (car.x - at.x) * at.dy));
-  if (item === "marble") state.things.push({ id: ++state.made, kind: "marble", own: id, f: car.k, side: round(side, 10), x: car.x, y: car.y, z: car.z, left: 260 });
-  if (item === "jam") {
+  if (item === "meatball") state.things.push({ id: ++state.made, kind: "meatball", own: id, f: car.k, side: round(side, 10), x: car.x, y: car.y, z: car.z, left: 260 });
+  if (item === "oil") {
     const x = car.x - Math.cos(car.a) * 46, y = car.y - Math.sin(car.a) * 46;
-    state.things.push({ id: ++state.made, kind: "jam", own: id, x: round(x, 10), y: round(y, 10), z: round(floorAt(track, car.k - 1, side), 10), left: 2400 });
+    state.things.push({ id: ++state.made, kind: "oil", own: id, x: round(x, 10), y: round(y, 10), z: round(floorAt(track, car.k - 1, side), 10), left: 2400 });
   }
   if (state.things.length > 24) state.things.shift();
 }
@@ -230,7 +230,7 @@ function items(state, ctx) { // Once in each step
   const track = TRACKS[state.track], ids = Object.keys(state.cars);
   for (const thing of state.things) {
     thing.left -= 1;
-    if (thing.kind === "marble") {
+    if (thing.kind === "meatball") {
       roll(thing, track);
       // Rolls towards the lane of the next car.
       const next = ids.map((id) => state.cars[id]).find((c) => c.ms === null && c !== state.cars[thing.own] && (c.k - thing.f + track.points.length) % track.points.length < 9);
@@ -239,9 +239,9 @@ function items(state, ctx) { // Once in each step
     for (const id of ids) {
       const car = state.cars[id];
       if (thing.left <= 0 || car.ms !== null || Math.abs(car.z - thing.z) > 24 || Math.hypot(car.x - thing.x, car.y - thing.y) > CAR + 13) continue;
-      if (thing.own === id && (thing.kind === "marble" || thing.left > 2340)) continue; // Not your own, right away
+      if (thing.own === id && (thing.kind === "meatball" || thing.left > 2340)) continue; // Not your own, right away
       thing.left = 0;
-      if (car.bubble) { car.bubble = 0; car.safe = 40; } else if (!car.safe) Object.assign(car, { spin: SPIN, safe: SPIN + SAFE, b: 0, d: 0, c: 0, by: state.cars[thing.own]?.name ?? null, with: thing.kind });
+      if (car.shield) { car.shield = 0; car.safe = 40; } else if (!car.safe) Object.assign(car, { spin: SPIN, safe: SPIN + SAFE, b: 0, d: 0, c: 0, by: state.cars[thing.own]?.name ?? null, with: thing.kind });
     }
   }
   state.things = state.things.filter((t) => t.left > 0);
@@ -322,7 +322,7 @@ export default {
   setup() {
     // `people` is everyone in the room. `cars` is who is in this race, bots too. Nothing drives in the lobby.
     // `wheel` is what each person is doing with the controls. `n` counts their ticks, see onMessage.
-    // `things` are marbles and jam on the road. `boxes` says how many ticks until each present is back.
+    // `things` are meatballs and olive oil on the road. `boxes` says how many ticks until each pizza box is back.
     return { phase: "lobby", track: 0, round: 0, clock: 0, time: 0, late: 0, made: 0, people: {}, cars: {}, wheel: {}, things: [], boxes: [], results: null, records: TRACKS.map(() => null) };
   },
 
@@ -391,7 +391,7 @@ export default {
   view(state, player) {
     const { phase, track, round, clock, time, people, results, records, boxes } = state, cars = {};
     for (const id in state.cars) cars[id] = show(state.cars[id]);
-    const things = state.things.map(({ id, kind, f, side, x, y, z }) => (kind === "marble" ? { id, kind, f, side } : { id, kind, x, y, z }));
+    const things = state.things.map(({ id, kind, f, side, x, y, z }) => (kind === "meatball" ? { id, kind, f, side } : { id, kind, x, y, z }));
     return { phase, track, round, clock, time, people, cars, things, boxes: boxes.map((b) => (b ? 0 : 1)).join(""), results, records, n: (player && state.wheel[player.id]?.n) ?? null };
   },
 };

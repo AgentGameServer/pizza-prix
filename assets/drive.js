@@ -4,7 +4,7 @@
 // --- shared: start ---
 const STEPS = 3, TICK_MS = 50; // Three steps of 1/60 second in every tick
 const GRID = 6; // Bots fill the places up to this many cars
-const LAPS = 3, HALF = 90, WALL = 150, SPACING = 40, CAR = 17; // Half the road, how far the carpet goes, and a car's radius
+const LAPS = 3, HALF = 90, WALL = 150, SPACING = 40, CAR = 17; // Half the road, how far the cheese goes, and a car's radius
 const SIZE = 1.6, RUG = { w: 3000 * SIZE, h: 2000 * SIZE };
 const RAMP = { long: 3, high: 46, half: 56 }; // Length in points
 const SPARK = [30, 70]; // How long a drift has to last for a small and a big boost, in steps
@@ -12,9 +12,9 @@ const SPARK = [30, 70]; // How long a drift has to last for a small and a big bo
 // Corners of each track. The road is a smooth loop through them, and the line is at the second one.
 // `hills` are [where, height, half its length], `pads` and `boxes` are places along the lap from 0 to 1, `ramps` too.
 const TRACKS = [
-  { name: "Bedroom Bends", hills: [[.3, 110, .1], [.62, 150, .13]], ramps: [.4, .84], pads: [[.17, 30], [.57, -30], [.8, 0]], boxes: [.1, .34, .52, .73], corners: [[300, 1400], [300, 900], [340, 520], [700, 310], [1080, 560], [1450, 290], [1960, 460], [2100, 860], [2560, 980], [2700, 1420], [2200, 1720], [1450, 1660], [800, 1720], [400, 1690]] },
-  { name: "Sock Drawer", hills: [[.2, 90, .08], [.5, 170, .12], [.8, 90, .08]], ramps: [.245, .64], pads: [[.1, 0], [.45, 35], [.61, 0], [.82, -35]], boxes: [.06, .3, .55, .78], corners: [[300, 1300], [300, 820], [600, 300], [1300, 270], [2050, 300], [2650, 330], [2720, 750], [2250, 880], [1750, 720], [1300, 900], [1500, 1240], [2050, 1260], [2600, 1330], [2560, 1730], [2000, 1740], [1300, 1700], [760, 1740], [380, 1660]] },
-  { name: "Under the Bed", hills: [[.18, 120, .06], [.4, 150, .09], [.68, 120, .09]], ramps: [.445, .905], pads: [[.15, 0], [.42, 0], [.62, 30], [.88, 0]], boxes: [.05, .27, .5, .82], corners: [[300, 1400], [300, 900], [290, 480], [500, 250], [760, 460], [720, 880], [780, 1260], [1040, 1240], [1130, 820], [1300, 420], [1800, 280], [2420, 250], [2720, 520], [2400, 760], [1800, 800], [1520, 1080], [1800, 1320], [2200, 1180], [2640, 1180], [2700, 1560], [2250, 1720], [1500, 1740], [800, 1720], [400, 1680]] },
+  { name: "Margherita Mile", hills: [[.3, 110, .1], [.62, 150, .13]], ramps: [.4, .84], pads: [[.17, 30], [.57, -30], [.8, 0]], boxes: [.1, .34, .52, .73], corners: [[300, 1400], [300, 900], [340, 520], [700, 310], [1080, 560], [1450, 290], [1960, 460], [2100, 860], [2560, 980], [2700, 1420], [2200, 1720], [1450, 1660], [800, 1720], [400, 1690]] },
+  { name: "Pesto Pass", hills: [[.2, 90, .08], [.5, 170, .12], [.8, 90, .08]], ramps: [.245, .64], pads: [[.1, 0], [.45, 35], [.61, 0], [.82, -35]], boxes: [.06, .3, .55, .78], corners: [[300, 1300], [300, 820], [600, 300], [1300, 270], [2050, 300], [2650, 330], [2720, 750], [2250, 880], [1750, 720], [1300, 900], [1500, 1240], [2050, 1260], [2600, 1330], [2560, 1730], [2000, 1740], [1300, 1700], [760, 1740], [380, 1660]] },
+  { name: "Diavola Drop", hills: [[.18, 120, .06], [.4, 150, .09], [.68, 120, .09]], ramps: [.445, .905], pads: [[.15, 0], [.42, 0], [.62, 30], [.88, 0]], boxes: [.05, .27, .5, .82], corners: [[300, 1400], [300, 900], [290, 480], [500, 250], [760, 460], [720, 880], [780, 1260], [1040, 1240], [1130, 820], [1300, 420], [1800, 280], [2420, 250], [2720, 520], [2400, 760], [1800, 800], [1520, 1080], [1800, 1320], [2200, 1180], [2640, 1180], [2700, 1560], [2250, 1720], [1500, 1740], [800, 1720], [400, 1680]] },
 ].map((track) => {
   const c = track.corners.map(([x, y]) => [x * SIZE, y * SIZE]), fine = [];
   for (let i = 0; i < c.length; i++) {
@@ -67,7 +67,7 @@ function floorAt(track, f, side) {
 function step(car, go, turn, drift, track) {
   const { points, pads } = track, count = points.length;
   if (car.safe) car.safe -= 1;
-  if (car.bubble) car.bubble -= 1;
+  if (car.shield) car.shield -= 1;
   if (car.spin) { car.spin -= 1; go = turn = drift = 0; }
   // The nearest point is always close to the last one, so nobody can skip part of the track.
   let near = 0, least = Infinity;
@@ -133,7 +133,7 @@ function bump(cars) {
   }
 }
 
-/** Where a rolling marble is, 1/60 second later. It follows the road. */
+/** Where a rolling meatball is, 1/60 second later. It follows the road. */
 function roll(thing, track) {
   const { points } = track, count = points.length;
   thing.f = (thing.f + 860 / 60 / SPACING) % count;

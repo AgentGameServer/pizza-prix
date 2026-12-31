@@ -53,7 +53,7 @@ TRACKS.forEach((track, index) => {
   assert.ok(state.results.find((r) => r.id === "a").ms, "The driver finishes");
   assert.throws(() => game.onMessage(state, player, { type: "drive", n: 1, go: 9, turn: 0, drift: 0 }, ctx), /steering/);
 
-  // Nose first against the edge of the carpet, a car can still steer away with the pedal down.
+  // Nose first against the crust, a car can still steer away with the pedal down.
   for (let k = 0; k < count; k += 5) for (const side of [-1, 1]) {
     const p = points[k], car = { x: p.x - p.dy * side * WALL, y: p.y + p.dx * side * WALL, z: p.z, a: Math.atan2(p.dx * side, -p.dy * side), vx: 0, vy: 0, vz: 0, air: 0, s: 0, b: 0, d: 0, c: 0, k, p: k };
     for (let i = 0; i < 200; i++) { const turn = lane(car, points); step(car, 1, turn > .1 ? 1 : turn < -.1 ? -1 : 0, 0, track); }
@@ -73,20 +73,20 @@ assert.equal(Object.keys(state.cars).length, 7);
 assert.equal(new Set(Object.values(state.cars).map((c) => c.colour)).size, 7);
 assert.throws(() => game.onMessage(state, late, { type: "join" }, ctx), /in this race/);
 
-// Items: a marble spins the car in front, a bubble stops it, jam waits for the next car, and a battery is fast.
+// Items: a meatball spins the car in front, mozzarella stops it, oil waits for the next car, and a chilli is fast.
 while (state.phase !== "race") game.onTick(state, 50, ctx);
 for (const id in state.cars) if (state.cars[id].bot) delete state.cars[id];
 const [a, b] = [state.cars.a, state.cars.b], points = TRACKS[0].points;
-const put = (car, k) => Object.assign(car, { x: points[k].x, y: points[k].y, z: points[k].z, a: Math.atan2(points[k].dy, points[k].dx), vx: 0, vy: 0, vz: 0, k, p: k, spin: 0, safe: 0, bubble: 0, b: 0 });
-const go = (item, bubble = 0) => { put(a, 20); put(b, 30); a.item = item; b.bubble = bubble; game.onMessage(state, player, { type: "use" }, ctx); let spun = 0; for (let i = 0; i < 25; i++) { game.onTick(state, 50, ctx); spun = Math.max(spun, b.spin); } return spun; };
-assert.ok(go("marble") > 40, "A marble spins the next car");
-assert.deepEqual([b.by, b.with, state.things.length], ["Ann", "marble", 0]);
-assert.equal(go("marble", 400), 0, "A bubble stops it");
-assert.equal(b.bubble, 0);
-go("jam"); assert.equal(state.things[0].kind, "jam");
+const put = (car, k) => Object.assign(car, { x: points[k].x, y: points[k].y, z: points[k].z, a: Math.atan2(points[k].dy, points[k].dx), vx: 0, vy: 0, vz: 0, k, p: k, spin: 0, safe: 0, shield: 0, b: 0 });
+const go = (item, shield = 0) => { put(a, 20); put(b, 30); a.item = item; b.shield = shield; game.onMessage(state, player, { type: "use" }, ctx); let spun = 0; for (let i = 0; i < 25; i++) { game.onTick(state, 50, ctx); spun = Math.max(spun, b.spin); } return spun; };
+assert.ok(go("meatball") > 40, "A meatball spins the next car");
+assert.deepEqual([b.by, b.with, state.things.length], ["Ann", "meatball", 0]);
+assert.equal(go("meatball", 400), 0, "Mozzarella stops it");
+assert.equal(b.shield, 0);
+go("oil"); assert.equal(state.things[0].kind, "oil");
 Object.assign(b, { x: state.things[0].x, y: state.things[0].y, z: state.things[0].z, k: 19 }); game.onTick(state, 50, ctx);
-assert.ok(b.spin > 40 && !state.things.length, "Jam spins whoever drives in");
-go("battery"); assert.ok(a.item === null && Math.hypot(a.vx, a.vy) > 150);
+assert.ok(b.spin > 40 && !state.things.length, "Oil spins whoever drives in");
+go("chilli"); assert.ok(a.item === null && Math.hypot(a.vx, a.vy) > 150);
 game.onMessage(state, player, { type: "use" }, ctx); // Nothing to use, and no error
 
 game.onLeave(state, late, ctx);

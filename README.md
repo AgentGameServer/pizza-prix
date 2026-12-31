@@ -1,6 +1,6 @@
 # Rug Rally
 
-Take the wheel of a toy car and race through a giant bedroom. Drift through the bends, fly off the ramps, and leave jam on the road. Three laps, three tracks, for 1 to 8 players, in any browser with WebGL 2. Bots fill the grid up to six cars.
+Race a pizza kart through a giant Italian parlor, on roads of sauce with a crust on each side. Drift through the bends, fly off the cheese, and leave olive oil on the road. Three laps, three tracks, for 1 to 8 players, in any browser with WebGL 2. Bots fill the grid up to six cars.
 
 ![Rug Rally](assets/cover.jpg)
 
@@ -12,10 +12,10 @@ This is a demo for [Agent Game Server](https://agentgameserver.com), which runs 
 | --- | --- | --- |
 | Go, brake, steer | Arrow keys or WASD | The car goes by itself |
 | Drift | Space or Shift | Drift |
-| Use an item | E or Enter | Tap the item |
+| Use a topping | E or Enter | Tap the plate |
 | See your car from outside | C | Change view |
 
-Hold drift through a bend until it sparks, then let go for a boost. Presents hold a battery (fast), a marble (rolls ahead and spins the next car), jam (for whoever is behind you) or a bubble (stops one hit).
+Hold drift through a bend until it sparks, then let go for a boost. Pizza boxes hold a topping: a chilli (go fast), a meatball (rolls ahead and hits the next car), olive oil (spills behind you) or mozzarella (blocks one hit). A topping never goes off by itself. It waits until you use it, and the screen says what it will do.
 
 ## How it stays quick
 
@@ -36,8 +36,9 @@ Tell your coding agent:
 | `server.js` | The rules, items and bots, which run on the server |
 | `assets/drive.js` | How cars drive, and the tracks. The same lines are in `server.js`, so change both |
 | `index.html`, `assets/game.js`, `assets/style.css` | The screen: camera, controls and words |
-| `assets/world.js` | Builds the bedroom, the roads and the cars from simple shapes |
-| `assets/gl.js` | A small 3D engine on WebGL 2 |
+| `assets/world.js` | Builds the parlor, the roads, the food and the cars from simple shapes |
+| `assets/textures.js` | Paints the sauce, cheese, crust, bricks and other surfaces |
+| `assets/gl.js` | A small 3D engine on WebGL 2, with shadows, reflections and glow |
 | `assets/sound.js` | Makes the sounds |
 | `assets/room.js`, `assets/room.css` | Inviting people, the player list and messages, the same in all our demos |
 | `assets/cover.jpg` | The picture on the page people see before they play |

@@ -3,13 +3,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Rug Rally</title>
-<meta name="description" content="Take the wheel of a toy car and race through a giant bedroom. Drift, jump, and mind the jam.">
+<meta name="description" content="Race a pizza kart through a giant Italian parlor. Drift on the sauce, jump the cheese, and mind the olive oil.">
 <meta property="og:image" content="assets/cover.jpg">
 <meta name="room-name" content="race">
 <link rel="icon" href="assets/icon.svg">
 <link rel="stylesheet" href="assets/room.css">
 <link rel="stylesheet" href="assets/style.css">
-<canvas id="stage" role="img" aria-label="The road ahead, seen from your toy car"></canvas>
+<canvas id="stage" role="img" aria-label="The road ahead, seen from your pizza kart"></canvas>
 <canvas id="hud" aria-hidden="true"></canvas>
 <main>
   <div class="left">
@@ -23,6 +23,7 @@
     <div class="tools"><button type="button" id="view" aria-pressed="false">Change view</button><button type="button" id="sound">Sound on</button></div>
   </div>
   <section id="panel" hidden>
+    <p class="sign" aria-hidden="true">Trattoria</p>
     <h1 id="title">Rug Rally</h1>
     <ol id="results"></ol>
     <ul id="grid" aria-label="On the grid"></ul>
@@ -32,15 +33,16 @@
     </div>
     <p id="hint"></p>
     <div id="how">
-      <p id="keys"><kbd>▲</kbd> Go <kbd>◀</kbd><kbd>▶</kbd> Steer <kbd>▼</kbd> Brake <kbd class="wide">Space</kbd> Drift <kbd>E</kbd> Item</p>
-      <p>Hold drift through a bend until it sparks, then let go for a boost.</p>
+      <p id="keys"><kbd>▲</kbd> Go <kbd>◀</kbd><kbd>▶</kbd> Steer <kbd>▼</kbd> Brake <kbd class="wide">Space</kbd> Drift</p>
+      <p><strong>Pizza boxes</strong> hold a topping. It waits on your plate until <span class="with-keys">you press <kbd>E</kbd></span><span class="with-thumbs">you tap it</span>.</p>
+      <p><strong>Drift</strong> through a bend until it sparks, then let go for a boost.</p>
     </div>
     <div id="tracks" role="group" aria-label="Track"></div>
     <button type="button" id="start">Start race</button>
   </section>
   <p id="message" aria-live="assertive"></p>
   <p id="place" hidden></p>
-  <button type="button" id="item" aria-label="No item"><span id="symbol"></span><span id="itemname">Item</span></button>
+  <button type="button" id="item" aria-label="No topping yet"><span class="dish"><span id="symbol"></span></span><span class="order"><kbd>E</kbd><b>Tap</b> <span id="does"></span></span></button>
   <div class="pedals" id="pedals">
     <div><button type="button" data-turn="-1" aria-label="Left">◀</button><button type="button" data-turn="1" aria-label="Right">▶</button></div>
     <div><button type="button" data-go="-1" class="low">Brake</button><button type="button" data-drift="1">Drift</button></div>
@@ -48,6 +50,7 @@
 </main>
 <script src="assets/room.js"></script>
 <script src="assets/drive.js"></script>
+<script src="assets/textures.js"></script>
 <script src="assets/gl.js"></script>
 <script src="assets/world.js"></script>
 <script src="assets/sound.js"></script>
