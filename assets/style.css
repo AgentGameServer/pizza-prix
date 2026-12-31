@@ -40,6 +40,9 @@ main button, .invite, main input { pointer-events: auto; }
 #grid .bot { background: none; box-shadow: inset 0 0 0 2px #f0e5c9; font-weight: 400; }
 #grid .bot i { border-style: dashed; }
 #grid .away { opacity: .5; }
+#share { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 15px; }
+#copy { min-width: 172px; background: var(--ink); color: #fff; }
+.waiting .open-invite { display: none; }
 #keys { font-size: 14px; }
 #keys kbd { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: 8px; border: 2px solid var(--ink); border-radius: 6px; font: 11px/1 var(--font); }
 #keys kbd + kbd { margin-left: 3px; }

@@ -151,6 +151,7 @@ function overlay(order, dt) {
   const { phase } = view, car = mine(), racing = phase === "race" || phase === "count";
   document.body.classList.toggle("racing", racing);
   document.body.classList.toggle("lobby", phase === "lobby");
+  document.body.classList.toggle("waiting", !racing); // The panel has its own invite button
   document.body.classList.toggle("driving", racing && !!car);
   el("standings").hidden = !racing;
   el("lap").hidden = !racing;
@@ -201,7 +202,9 @@ function render(m) {
   const record = records[track], alone = Object.keys(people).length < 2, lap = Math.min(LAPS, 1 + Math.max(0, ...Object.values(cars).map((c) => c.laps)));
   write("hint", late ? `Lap ${lap} of ${LAPS}. Join at the back now, or wait here for the next race.`
     : record ? `Best lap in this room: ${clock(record.ms)} by ${record.name}`
-    : results ? "" : alone ? "Invite friends, or race the bots." : "Start when everyone is here.");
+    : results || alone ? "" : "Start when everyone is here.");
+  el("share").hidden = late;
+  write("code", m.room.private ? "Only for the author’s team" : `or code ${m.room.code}`);
   write("start", late ? "Join this race" : results ? "Race again" : "Start race");
   el("start").disabled = !Room.live;
   el("tracks").hidden = late;
@@ -226,6 +229,21 @@ function render(m) {
     return row;
   }));
 }
+
+// Inviting, next to the names. If the browser does not allow copying, show the link instead.
+let copyTimer = 0;
+el("copy").onclick = () => { Room.send({ type: "copy", what: "link" }); el("copy").blur(); };
+addEventListener("message", (e) => {
+  if (e.source !== parent || e.data?.type !== "copied" || el("share").hidden) return;
+  if (!e.data.ok) {
+    if (document.querySelector(".invite").hidden) document.querySelector(".open-invite").click();
+    document.querySelector(".invite input").select();
+    return;
+  }
+  write("copy", "Link copied");
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => write("copy", "Copy invite link"), 2500);
+});
 
 // --- Controls ---
 const KEYS = { ArrowUp: { go: 1 }, KeyW: { go: 1 }, ArrowDown: { go: -1 }, KeyS: { go: -1 }, ArrowLeft: { turn: -1 }, KeyA: { turn: -1 }, ArrowRight: { turn: 1 }, KeyD: { turn: 1 } };
