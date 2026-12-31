@@ -297,9 +297,9 @@ let roadFor = -1, road = null;
 function chart(order, ratio) { // The small map
   const wide = Math.round(map.clientWidth * ratio);
   if (!wide) return;
-  if (map.width !== wide) { map.width = wide; map.height = Math.round(wide * RUG.h / RUG.w); }
+  if (map.width !== wide) { map.width = wide; map.height = Math.round(wide * TABLE.h / TABLE.w); }
   if (roadFor !== view.track) { roadFor = view.track; road = new Path2D(); TRACKS[view.track].points.forEach((p, i) => (i ? road.lineTo(p.x, p.y) : road.moveTo(p.x, p.y))); road.closePath(); }
-  const size = wide / RUG.w, dot = (x, y, r, fill) => { mapPen.fillStyle = fill; mapPen.beginPath(); mapPen.arc(x, y, r, 0, 7); mapPen.fill(); };
+  const size = wide / TABLE.w, dot = (x, y, r, fill) => { mapPen.fillStyle = fill; mapPen.beginPath(); mapPen.arc(x, y, r, 0, 7); mapPen.fill(); };
   mapPen.setTransform(1, 0, 0, 1, 0, 0); mapPen.clearRect(0, 0, map.width, map.height); mapPen.setTransform(size, 0, 0, size, 0, 0);
   mapPen.lineJoin = "round"; for (const [fill, wide] of [["#f1ead9", 230], ["#25332c", 130]]) { mapPen.strokeStyle = fill; mapPen.lineWidth = wide; mapPen.stroke(road); }
   for (const c of [...order].reverse().sort((a, b) => (a.id === me) - (b.id === me))) { const own = c.id === me; dot(c.at[0], c.at[1], own ? 215 : 160, "#1d2430"); dot(c.at[0], c.at[1], own ? 160 : 115, COLOURS[c.colour % COLOURS.length]); }
@@ -308,7 +308,7 @@ function chart(order, ratio) { // The small map
 // --- The panel before and after a race ---
 const trackButtons = TRACKS.map((track, index) => {
   const button = make("button"), svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", `0 0 ${RUG.w} ${RUG.h}`);
+  svg.setAttribute("viewBox", `0 0 ${TABLE.w} ${TABLE.h}`);
   svg.setAttribute("aria-hidden", "true");
   for (let i = 0; i < 3; i++) { // Crust, cheese and sauce
     const path = document.createElementNS(svg.namespaceURI, "path");
@@ -329,7 +329,7 @@ function render(m) {
   const { phase, results, records, track, people } = view, waiting = phase === "lobby" || phase === "results", late = !waiting && !!me && !mine(), place = results?.findIndex((r) => r.id === me) ?? -1;
   el("panel").hidden = !(waiting || late) || m.status === "ended";
   if (el("panel").hidden) return;
-  write("title", late ? "A race is on" : place === 0 ? "You won!" : place > 0 ? `You came ${PLACES[place]}` : results ? `${results[0].name} won!` : "Rug Rally");
+  write("title", late ? "A race is on" : place === 0 ? "You won!" : place > 0 ? `You came ${PLACES[place]}` : results ? `${results[0].name} won!` : "Pizza Prix");
   const record = records[track], alone = Object.keys(people).length < 2, lap = Math.min(LAPS, 1 + Math.max(0, ...Object.values(cars).map((c) => c.laps)));
   write("hint", !world ? "This browser cannot show 3D pictures (WebGL 2). Try another browser." : late ? `Lap ${lap} of ${LAPS}. Join at the back now, or wait here for the next race.`
     : record ? `Best lap in this room: ${clock(record.ms)} by ${record.name}`

@@ -1,8 +1,8 @@
-# Rug Rally
+# Pizza Prix
 
 Race a pizza kart through a giant Italian parlor, on roads of sauce with a crust on each side. Drift through the bends, fly off the cheese, and leave olive oil on the road. Three laps, three tracks, for 1 to 8 players, in any browser with WebGL 2. Bots fill the grid up to six cars.
 
-![Rug Rally](assets/cover.jpg)
+![Pizza Prix](assets/cover.jpg)
 
 This is a demo for [Agent Game Server](https://agentgameserver.com), which runs the rooms, connections and saves. It shows how to make a fast 3D game feel instant on a slow connection, with `tickRate: 20`, and without any libraries.
 
@@ -27,7 +27,7 @@ Hold drift through a bend until it sparks, then let go for a boost. Pizza boxes 
 
 Tell your coding agent:
 
-> Clone https://github.com/AgentGameServer/rug-rally into a new folder and ask me what I want to change. Then read https://agentgameserver.com/publish.md and publish it as a new project of mine.
+> Clone https://github.com/AgentGameServer/pizza-prix into a new folder and ask me what I want to change. Then read https://agentgameserver.com/publish.md and publish it as a new project of mine.
 
 ## What is here
 

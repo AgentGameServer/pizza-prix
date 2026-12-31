@@ -143,18 +143,18 @@ const World = (view3d) => {
     }
 
     // --- The table, which rises and falls with the road ---
-    const cell = 80, wide = RUG.w / cell, high = RUG.h / cell, floor = [];
+    const cell = 80, wide = TABLE.w / cell, high = TABLE.h / cell, floor = [];
     for (let i = 0; i <= wide; i++) for (let j = 0; j <= high; j++) {
-      const x = i * cell, y = j * cell, [far, z] = nearest(x, y), rim = Math.min(1, Math.min(x, y, RUG.w - x, RUG.h - y) / 240), close = far < edge + 100;
+      const x = i * cell, y = j * cell, [far, z] = nearest(x, y), rim = Math.min(1, Math.min(x, y, TABLE.w - x, TABLE.h - y) / 240), close = far < edge + 100;
       floor.push(z * (close ? 1 : rim) - (close ? 26 : 0));
     }
     const ground = (x, y) => { const a = Math.max(0, Math.min(wide - 1e-6, x / cell)), b = Math.max(0, Math.min(high - 1e-6, y / cell)), i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j, p = (k, l) => floor[k * (high + 1) + l]; return (p(i, j) * (1 - u) + p(i + 1, j) * u) * (1 - v) + (p(i, j + 1) * (1 - u) + p(i + 1, j + 1) * u) * v; };
-    s.at(0, 0, 0).surf((u, v) => [u * RUG.w, v * RUG.h, ground(u * RUG.w, v * RUG.h)], wide, high, look.floorTint, MAT[look.floor], "up");
+    s.at(0, 0, 0).surf((u, v) => [u * TABLE.w, v * TABLE.h, ground(u * TABLE.w, v * TABLE.h)], wide, high, look.floorTint, MAT[look.floor], "up");
 
     // --- Food and tableware ---
     const things = [];
     for (const [kind, size, tries] of look.things) for (let i = 0; i < tries; i++) {
-      const x = size + 40 + roll() * (RUG.w - size * 2 - 80), y = size + 40 + roll() * (RUG.h - size * 2 - 80), a = roll() * 6.3, [far] = nearest(x, y);
+      const x = size + 40 + roll() * (TABLE.w - size * 2 - 80), y = size + 40 + roll() * (TABLE.h - size * 2 - 80), a = roll() * 6.3, [far] = nearest(x, y);
       if (far < edge + size + 46 || things.some((t) => Math.hypot(t[0] - x, t[1] - y) < t[2] + size + 12)) continue;
       things.push([x, y, size]);
       s.at(x, y, ground(x, y), a);
@@ -169,9 +169,9 @@ const World = (view3d) => {
     const table = (x, y, r) => { w.lathe(x, y, -1300, [[260, 0], [60, 60], [60, 1100], [r, 1180]], "#4a2c1a", MAT.gloss, 14).lathe(x, y, -120, [[0, 0], [r, 0]], "#ffffff", MAT.cloth, 30).surf((u, v) => { const a = u * TAU, f = r + 6 + v * 60 * (1 + Math.sin(a * 14)); return [x + Math.cos(a) * f, y + Math.sin(a) * f, -120 - v * 330]; }, 70, 3, "#ffffff", MAT.cloth); };
     const chair = (x, y, a) => { w.at(x, y, -1300, a); w.lathe(0, 0, 640, [[0, 40], [270, 40], [290, 20], [270, 0]], "#c7552e", MAT.gloss, 24); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) w.pipe([[i * 180, j * 180, 660], [i * 230, j * 230, 0]], 24, "#5a341c", MAT.gloss, 8, 1); w.pipe([[230, -210, 640], [290, -190, 1300], [310, 0, 1480], [290, 190, 1300], [230, 210, 640]], 26, "#5a341c", MAT.gloss, 9).pipe([[250, -90, 660], [300, -60, 1400]], 15, "#5a341c", MAT.gloss, 7, 2).pipe([[250, 90, 660], [300, 60, 1400]], 15, "#5a341c", MAT.gloss, 7, 2); w.at(0, 0, 0); };
     const wall = (ax, ay, bx, by, low, high, colour, mat) => w.surf((u, v) => [ax + (bx - ax) * u, ay + (by - ay) * u, low + (high - low) * v], 8, 4, colour, mat, "in");
-    const skirt = (mat, drop) => { const around = 2 * (RUG.w + RUG.h); s.at(0, 0, 0).surf((u, v) => { let d = ((u % 1) + 1) % 1 * around, x, y, nx = 0, ny = 0; if (d < RUG.w) [x, y, ny] = [d, 0, -1]; else if ((d -= RUG.w) < RUG.h) [x, y, nx] = [RUG.w, d, 1]; else if ((d -= RUG.h) < RUG.w) [x, y, ny] = [RUG.w - d, RUG.h, 1]; else [x, y, nx] = [0, RUG.h - (d - RUG.w), -1]; const f = mat === "cloth" ? v * (46 + Math.sin(u * around / 90) * 34) : v * 8; return [x + nx * f, y + ny * f, -v * drop]; }, 240, 3, "#ffffff", MAT[mat]); };
+    const skirt = (mat, drop) => { const around = 2 * (TABLE.w + TABLE.h); s.at(0, 0, 0).surf((u, v) => { let d = ((u % 1) + 1) % 1 * around, x, y, nx = 0, ny = 0; if (d < TABLE.w) [x, y, ny] = [d, 0, -1]; else if ((d -= TABLE.w) < TABLE.h) [x, y, nx] = [TABLE.w, d, 1]; else if ((d -= TABLE.h) < TABLE.w) [x, y, ny] = [TABLE.w - d, TABLE.h, 1]; else [x, y, nx] = [0, TABLE.h - (d - TABLE.w), -1]; const f = mat === "cloth" ? v * (46 + Math.sin(u * around / 90) * 34) : v * 8; return [x + nx * f, y + ny * f, -v * drop]; }, 240, 3, "#ffffff", MAT[mat]); };
     const lamp = (x, y, z, c) => { w.at(x, y, z); w.lathe(0, 0, 0, [[250, 0], [240, 14], [150, 110], [60, 170], [40, 230]], c, MAT.gloss, 26).lathe(0, 0, 4, [[238, 0], [145, 100], [0, 130]], "#fff3d0", MAT.gloss, 20).ball(0, 0, 30, 62, "#ffe9b0", MAT.glow, 1, 14).pipe([[0, 0, 225], [0, 0, 1900]], 7, DARK, MAT.matte, 6, 1); w.at(0, 0, 0); };
-    const W = RUG.w, H = RUG.h;
+    const W = TABLE.w, H = TABLE.h;
     if (index === 0) {
       const m = 2700, x0 = -m, y0 = -m, x1 = W + m, y1 = H + m, low = -1300, top = 3300;
       skirt("cloth", 420);

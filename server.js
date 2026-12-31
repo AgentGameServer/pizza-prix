@@ -1,11 +1,11 @@
-// Rug Rally. Up to 8 pizza karts race three laps through a giant parlor. Bots fill the grid when there are few of you.
+// Pizza Prix. Up to 8 pizza karts race three laps through a giant parlor. Bots fill the grid when there are few of you.
 // The server moves every car. The screen runs the same driving code, so your own car answers at once.
 
 // --- shared: start ---
 const STEPS = 3, TICK_MS = 50; // Three steps of 1/60 second in every tick
 const GRID = 6; // Bots fill the places up to this many cars
 const LAPS = 3, HALF = 90, WALL = 150, SPACING = 40, CAR = 17; // Half the road, how far the cheese goes, and a car's radius
-const SIZE = 1.6, RUG = { w: 3000 * SIZE, h: 2000 * SIZE };
+const SIZE = 1.6, TABLE = { w: 3000 * SIZE, h: 2000 * SIZE };
 const RAMP = { long: 3, high: 46, half: 56 }; // Length in points
 const SPARK = [30, 70]; // How long a drift has to last for a small and a big boost, in steps
 
